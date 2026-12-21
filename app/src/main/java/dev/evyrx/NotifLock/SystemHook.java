@@ -102,6 +102,10 @@ final class SystemHook {
     private static Method enqueueMethod;
     private static int enqueueShape;
 
+    /** Indices of tag (String), id (int) and user/uid (int) in fixNotification's parameter list.
+     *  Detected at hook time from the method signature; -1 means not found. */
+    private static int tagIndex = -1, idIndex = -1, userIndex = -1;
+
     private static final LinkedList<String> logLines = new LinkedList<>();
 
     // ------------------------------------------------------------------ installation
@@ -119,6 +123,17 @@ final class SystemHook {
                 if (!m.getName().equals("fixNotification")) continue;
                 Class<?>[] p = m.getParameterTypes();
                 if (p.length < 4 || p[0] != Notification.class || p[1] != String.class) continue;
+                // Detect tag (String), id (int) and user/uid (int) positions from the
+                // actual signature so the hook does not break when Android reorders them.
+                int ti = -1, ii = -1, ui = -1;
+                for (int i = 2; i < p.length; i++) {
+                    if (p[i] == String.class && ti < 0) ti = i;
+                    else if (p[i] == int.class && ii < 0) ii = i;
+                    else if (p[i] == int.class && ui < 0) ui = i;
+                }
+                tagIndex = ti;
+                idIndex = ii;
+                userIndex = ui;
                 try {
                     h.hookAfter(m, SystemHook::onFixNotification);
                     hooked++;
@@ -149,17 +164,19 @@ final class SystemHook {
         int user = userOf(a);
         if (!entries.contains(Protocol.entry(user, packageName, channel))) return;
 
-        String tag = a.length > 2 && a[2] instanceof String ? (String) a[2] : null;
-        int id = a.length > 3 && a[3] instanceof Integer ? (Integer) a[3] : 0;
+        String tag = tagIndex >= 0 && a.length > tagIndex && a[tagIndex] instanceof String
+                ? (String) a[tagIndex] : null;
+        int id = idIndex >= 0 && a.length > idIndex && a[idIndex] instanceof Integer
+                ? (Integer) a[idIndex] : 0;
         remember(notificationKey(user, packageName, tag, id), n.flags);
         n.flags |= Notification.FLAG_ONGOING_EVENT | Notification.FLAG_NO_CLEAR | FLAG_NO_DISMISS;
         n.flags &= ~Notification.FLAG_AUTO_CANCEL;
     }
 
-    /** The user id argument of fixNotification (the fifth); values that look like a uid are reduced. */
+    /** The user/uid argument of fixNotification; values that look like a uid are reduced to user id. */
     private static int userOf(Object[] a) {
-        if (a.length > 4 && a[4] instanceof Integer) {
-            int v = (Integer) a[4];
+        if (userIndex >= 0 && a.length > userIndex && a[userIndex] instanceof Integer) {
+            int v = (Integer) a[userIndex];
             return v >= PER_USER_RANGE ? v / PER_USER_RANGE : v;
         }
         return 0;

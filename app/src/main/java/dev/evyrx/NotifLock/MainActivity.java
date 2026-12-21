@@ -985,10 +985,14 @@ public class MainActivity extends Activity {
         send(Protocol.CMD_IMPORT, extras, (code, data, x) -> {
             onChanged(code, data, x);
             if (code == REPLY_OK && data != null) {
-                String[] counts = data.split(",");
-                if (counts.length >= 3) {
-                    toast(getString(R.string.import_done, Integer.parseInt(counts[0]),
-                            Integer.parseInt(counts[2]) + skipped));
+                try {
+                    String[] counts = data.split(",");
+                    if (counts.length >= 3) {
+                        toast(getString(R.string.import_done, Integer.parseInt(counts[0]),
+                                Integer.parseInt(counts[2]) + skipped));
+                    }
+                } catch (NumberFormatException ignored) {
+                    // The hook returned an unexpected format; the list is already updated.
                 }
             }
         });
