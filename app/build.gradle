@@ -1,0 +1,91 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'dev.evyrx.NotifLock'
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = 'dev.evyrx.NotifLock'
+        // Android 14 (API 34) and later: the hook relies on FLAG_NO_DISMISS, which exists since then.
+        minSdk = 34
+        targetSdk = 34
+        // Collect every language that has a strings.xml under res/values-*.
+        // Folder naming follows Android conventions: "values-tr", "values-pt-rBR",
+        // "values-b+sr+Latn".  Convert each to a BCP-47 tag for the in-app picker.
+        def languages = ['en'] as Set
+        file('src/main/res').listFiles()?.each { dir ->
+            if (dir.isDirectory() && dir.name.startsWith('values-')
+                    && new File(dir, 'strings.xml').isFile()) {
+                def suffix = dir.name.replace('values-', '')
+                def tag = suffix
+                if (suffix.startsWith('b+')) {
+                    tag = suffix.drop(2).replace('+', '-')
+                } else if (suffix.contains('-r')) {
+                    tag = suffix.replaceFirst('-r', '-')
+                }
+                languages.add(tag)
+            }
+        }
+        def sorted = languages.sort(false)
+        buildConfigField 'String[]', 'LANGUAGES',
+                '{' + sorted.collect { "\"$it\"" }.join(', ') + '}'
+        versionCode = 1
+        versionName = '0.1.0'
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    // The per-app language list in Android's system settings is generated from the translations.
+    androidResources {
+        generateLocaleConfig = true
+    }
+
+    // Release key: notiflock-release.jks in the project root, its password in the
+    // NOTIFLOCK_SIGNING_PASSWORD environment variable. release.yml writes it from GitHub
+    // Secrets. With neither, the release build stays unsigned.
+    signingConfigs {
+        release {
+            def keystore = rootProject.file('notiflock-release.jks')
+            def password = System.getenv('NOTIFLOCK_SIGNING_PASSWORD')
+            if (keystore.exists() && password) {
+                storeFile = keystore
+                storePassword = password
+                keyAlias = 'notiflock'
+                keyPassword = password
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Shrinking is off: the framework finds the entry class by the name in
+            // META-INF/xposed/java_init.list.
+            minifyEnabled = false
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig = signingConfigs.release
+            }
+        }
+    }
+
+    lint {
+        // Half-finished translations must not stop a release build (missing strings show in
+        // English). The app is not distributed through Google Play, so Play's target API requirement
+        // is not checked either.
+        disable.addAll(['MissingTranslation', 'MissingQuantity', 'ExpiredTargetSdkVersion'])
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Compile time only; the framework (LSPosed, Vector) provides it on the phone, so it is not in
+    // the APK. libxposed API: Maven Central, Apache 2.0.
+    compileOnly 'io.github.libxposed:api:102.0.0'
+}

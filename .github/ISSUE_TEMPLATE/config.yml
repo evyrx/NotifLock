@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Source code and releases
+    url: https://github.com/evyrx/NotifLock
+    about: Check the README and build notes before opening an issue.

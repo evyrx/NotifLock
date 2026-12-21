@@ -1,0 +1,102 @@
+name: Signed release
+
+# Run from Actions > Signed release. The workflow reads versionName from app/build.gradle,
+# creates tag v<versionName>, builds and verifies the signed APK, then publishes a GitHub release.
+# Ticking "prerelease" marks the release as a pre-release. Secrets required:
+# SIGNING_KEYSTORE_BASE64 and SIGNING_PASSWORD.
+
+on:
+  workflow_dispatch:
+    inputs:
+      prerelease:
+        description: "Mark this release as a pre-release"
+        type: boolean
+        default: false
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Resolve release version and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n "s/.*versionName = '\(.*\)'.*/\1/p" app/build.gradle)
+          tag="v$version"
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            if [ "$tag" != "$GITHUB_REF_NAME" ]; then
+              echo "Release tag $GITHUB_REF_NAME does not match versionName $version"
+              exit 1
+            fi
+          elif gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; bump versionName first."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+      - name: Materialize signing keystore
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
+            echo "Missing repository secret: SIGNING_KEYSTORE_BASE64"
+            exit 1
+          fi
+          printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > notiflock-release.jks
+      - name: Compile and verify signed APK
+        env:
+          NOTIFLOCK_SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          test -f app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk "NotifLock-$TAG.apk"
+          build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$build_tools/apksigner" verify --print-certs "NotifLock-$TAG.apk" \
+            | grep -i "SHA-256" | tee certificate.txt
+          test -s certificate.txt
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f notiflock-release.jks
+      - name: Assemble release notes
+        run: |
+          # Take the matching "## <version>" section from CHANGELOG.md.
+          awk -v s="## $VERSION" '$0 == s {take=1; next} /^## / {take=0} take' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+          {
+            echo
+            echo "## APK signing certificate"
+            echo '```'
+            cat certificate.txt
+            echo '```'
+          } >> notes.md
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          apk="NotifLock-$TAG.apk"
+          if [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            gh release upload "$TAG" "$apk" --clobber
+            gh release edit "$TAG" --notes-file notes.md
+          else
+            extra=()
+            if [ "$PRERELEASE" = "true" ]; then extra+=(--prerelease); fi
+            gh release create "$TAG" "$apk" --target "$GITHUB_SHA" \
+              --title "NotifLock $TAG" --notes-file notes.md "${extra[@]}"
+          fi

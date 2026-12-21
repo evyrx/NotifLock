@@ -1,0 +1,17 @@
+.gradle/
+.idea/
+build/
+app/build/
+local.properties
+*.apk
+*.iml
+
+# Local files: the Gradle distribution (over 100 MB), exported lists, sync settings
+gradle/wrapper/*.zip
+*-protected*.txt
+_to_delete/
+.stignore
+
+# Release signing key: never goes into the repository (on GitHub only as Secrets)
+*.jks
+*.keystore

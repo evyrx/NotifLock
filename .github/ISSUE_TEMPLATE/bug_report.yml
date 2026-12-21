@@ -1,0 +1,55 @@
+name: Bug report
+description: Something is not working as expected
+title: "[Bug] "
+labels:
+  - needs-triage
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is affected?
+      options:
+        - Notification protection
+        - Channel selection or app picker
+        - Import or export
+        - Appearance or language
+        - Build, installation or boot
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: NotifLock version (and hook version)
+      description: Found in Settings > About.
+      placeholder: "0.1.0 (hook 1)"
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Android, ROM and LSPosed/Vector versions
+      description: Needed only to check compatibility; no device model or identifiers.
+      placeholder: "Android 16, custom ROM, LSPosed 2.x"
+  - type: input
+    id: affected
+    attributes:
+      label: App and channel
+      description: Only if a specific app or notification channel is involved.
+      placeholder: "package.name / channel id"
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps and result
+      description: What you did, what you expected, and what actually happened.
+      placeholder: "1. ...\n2. ...\nExpected: ...\nActual: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Relevant log lines (optional)
+      description: >-
+        Paste only the relevant lines from Settings > Hooks and log. Remove package names,
+        channel IDs or anything else you do not want to share.
+      render: text
