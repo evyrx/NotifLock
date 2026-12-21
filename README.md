@@ -11,8 +11,8 @@ channels you choose pinned, without touching any other notification.
 
 ## How it works
 
-One hook in `system_server` marks protected notifications as ongoing and non-dismissible.
-SystemUI skips them on swipe and "Clear all". The owning app can still update or remove them.
+A hook in `system_server` marks protected notifications as non-dismissible, so SystemUI ignores
+swipes and "Clear all". The owning app can still update or remove them.
 
 ## Requirements
 
@@ -34,8 +34,16 @@ Run `./gradlew assembleDebug` with Java 17+ (Gradle 9.6.0).
 ## Project structure
 
 ```
-Hook    ModuleEntry → SystemHook · Protocol · Reflect
-App     MainActivity · Ui · Icons · Theme · Language
+app/src/main/
+├── java/dev/evyrx/NotifLock/
+│   ├── ModuleEntry.java   # entry point
+│   ├── SystemHook.java    # hook, commands
+│   ├── Protocol.java      # shared constants
+│   ├── Reflect.java       # hidden APIs
+│   ├── MainActivity.java  # app UI
+│   └── Ui, Icons, Theme, Language
+├── resources/META-INF/xposed/
+└── res/
 ```
 
 ## License
