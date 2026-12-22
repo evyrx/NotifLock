@@ -29,23 +29,25 @@ swipes, "Clear all" and taps that would close them. The owning app can still upd
 
 ## Usage
 
-1. Tap **Protect** and pick an app.
+1. Tap **Protect** and pick an app (a switch appears for work profiles and other users).
 2. Switch on the notification channels that should stay in the shade.
+3. Remove protection from the home screen with the close button; Undo is offered.
 
-Settings holds the theme, the language (English or Turkish), and export/import of the protected
-list. The app needs `QUERY_ALL_PACKAGES` to list every installed app. Only this app can talk to
-the hook, through a signature permission.
+Settings holds the theme, the language (English or Turkish, set in Android's per-app language
+screen), and export/import of the protected list. The app needs `QUERY_ALL_PACKAGES` to list every
+installed app. Only this app can talk to the hook, through a signature permission.
 
 ## Troubleshooting
 
 | Status card | What to do |
 |---|---|
-| Module active | Nothing, the hook is loaded. |
+| Module active | Nothing, protection is working. |
 | Module not responding | Enable NotifLock in LSPosed with System Framework in scope, then reboot. |
-| Reboot needed | The loaded hook is older than the app. Reboot. |
-| Hook not installed | `fixNotification` was not found, so protection is off. See Settings > Hooks and log. |
+| Reboot needed | The loaded module is older than the app. Reboot. |
+| Protection unavailable | `fixNotification` was not found, so protection is off. Tap Details to see why. |
 
-When reporting a bug, include the relevant lines from Settings > Hooks and log.
+A failed command (for example a toggle) only shows a message; it does not change the status card.
+When reporting a bug, include the text from Details (also under Settings > Details and log).
 
 ## Limitations
 
@@ -56,7 +58,7 @@ When reporting a bug, include the relevant lines from Settings > Hooks and log.
 
 ## Building
 
-Run `./gradlew assembleDebug` with Java 17+, Android SDK 35 and the bundled Gradle wrapper. The APK
+Run `./gradlew assembleDebug` with Java 17+, Android SDK 37 and the bundled Gradle wrapper. The APK
 is `app/build/outputs/apk/debug/app-debug.apk`. A release build without the signing key is
 unsigned and cannot be installed.
 
@@ -65,12 +67,14 @@ unsigned and cannot be installed.
 ```
 app/src/main/
 ├── java/dev/evyrx/NotifLock/
-│   ├── ModuleEntry.java   # entry point
-│   ├── SystemHook.java    # hook, commands
-│   ├── Protocol.java      # shared constants
-│   ├── Reflect.java       # hidden APIs
-│   ├── MainActivity.java  # app UI
-│   └── Ui, Icons, Theme, Language
+│   ├── ModuleEntry.java    # entry point
+│   ├── SystemHook.java     # hook, commands
+│   ├── Protocol.java       # shared constants
+│   ├── Reflect.java        # hidden APIs
+│   ├── MainActivity.kt     # app entry
+│   ├── AppViewModel.kt     # state, commands
+│   ├── HookClient.kt       # talks to the hook
+│   └── *Screen.kt, Theme, Components
 ├── resources/META-INF/xposed/
 └── res/
 ```

@@ -1,62 +1,99 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="module_description">Seçilen kanallardaki bildirimlerin kaydırılarak ya da toplu temizlemeyle silinmesini engeller.</string>
-    <string name="protect_button">Koru</string>
-    <string name="status_checking">Modül denetleniyor…</string>
-    <string name="status_active">Modül etkin</string>
-    <string name="status_active_detail">Kanca sürümü %1$d. Kancalar ve günlük için dokunun.</string>
-    <string name="status_no_response">Modül yanıt vermiyor</string>
-    <string name="status_no_response_hint">NotifLock\'ı LSPosed\'da Sistem Çerçevesi kapsamıyla etkinleştirin, sonra telefonu yeniden başlatın.</string>
-    <string name="status_reboot">Yeniden başlatma gerekli</string>
-    <string name="status_reboot_hint">Yüklü kanca %1$d sürümünde ama uygulama %2$d bekliyor. Telefonu yeniden başlatın.</string>
-    <string name="status_hook_missing">Kanca kurulmadı</string>
-    <string name="status_hook_missing_hint">Koruma kapalı. Nedenini görmek için dokunun.</string>
-    <string name="section_protected">Korunan kanallar</string>
-    <string name="empty_title">Henüz korunan bir şey yok</string>
-    <string name="empty_body">Koru\'ya dokunun, bir uygulama seçin ve bildirim panelinde kalması gereken bildirim kanallarını açın.</string>
-    <string name="not_installed">Yüklü değil</string>
-    <string name="user_label">Kullanıcı %1$d</string>
-    <string name="error_command">Modül komutu kabul etmedi.</string>
-    <string name="pick_app_title">Uygulama seçin</string>
-    <string name="search_hint">Uygulama ara</string>
-    <string name="loading">Yükleniyor…</string>
-    <string name="channels_hint">Bildirimleri kalıcı olacak kanalları açın. Bu bildirimler kaydırılamaz, toplu temizlemeyle silinmez ve dokununca kapanmaz. Uygulama yine de bunları kendisi güncelleyebilir ya da kaldırabilir.</string>
-    <string name="channels_empty">Bu uygulamanın henüz bildirim kanalı yok. Bir kez bildirim göndermesini bekleyip bu sayfayı yeniden açın.</string>
+    <string name="module_description">Seçilen kanallardaki bildirimlerin kaydırılarak, toplu temizlemeyle ya da dokunarak kapatılmasını engeller.</string>
+
+    <!-- Ortak -->
+    <string name="common_back">Geri</string>
+    <string name="common_retry">Yeniden dene</string>
+    <string name="common_undo">Geri al</string>
+    <string name="common_apply">Uygula</string>
+    <string name="common_cancel">Vazgeç</string>
+    <string name="common_close">Kapat</string>
+    <string name="common_copy">Kopyala</string>
+    <string name="common_copied">Panoya kopyalandı</string>
+    <string name="error_command">Modül bunu kabul etmedi. Durum kartına bakın.</string>
+    <string name="error_no_answer">Modül yanıt vermedi. Durum kartına bakın.</string>
+    <string name="error_file">Dosya okunamadı ya da yazılamadı.</string>
+
+    <!-- Ana ekran -->
+    <string name="home_subtitle">Seçtiğiniz bildirimler yerinde kalsın</string>
+    <string name="home_protect">Koru</string>
+    <string name="home_section_protected">Korunan kanallar</string>
+    <string name="home_empty_title">Henüz korunan yok</string>
+    <string name="home_empty_body">Koru\'ya dokunun, bir uygulama seçin ve bildirimleri yerinde kalacak kanalları açın.</string>
+    <string name="home_user">Kullanıcı %1$d</string>
+    <string name="home_not_installed">Yüklü değil</string>
+    <string name="home_remove">%1$s korumasını kaldır</string>
+    <string name="home_removed">%1$s koruması kaldırıldı</string>
+    <string name="home_unavailable">Koruma şu an kullanılamıyor. Durum kartına bakın.</string>
+
+    <!-- Modül durumu: başlık, neden, ne yapmalı -->
+    <string name="status_checking_title">Modül denetleniyor…</string>
+    <string name="status_checking_body">Modülün yanıt vermesi bekleniyor.</string>
+    <string name="status_active_title">Modül çalışıyor</string>
+    <string name="status_active_body">Koruma çalışıyor. Modül sürümü %1$d.</string>
+    <string name="status_no_response_title">Modül yanıt vermiyor</string>
+    <string name="status_no_response_body">Modül çalışmıyor. NotifLock\'u LSPosed\'da Sistem Çerçevesi kapsamıyla etkinleştirin, sonra yeniden başlatın.</string>
+    <string name="status_reboot_title">Yeniden başlatma gerekli</string>
+    <string name="status_reboot_body">Yüklü modül %1$d sürümünde, ama bu uygulama %2$d sürümünü gerektiriyor. Yenisini yüklemek için telefonu yeniden başlatın.</string>
+    <string name="status_unavailable_title">Koruma kullanılamıyor</string>
+    <string name="status_unavailable_body">Modül çalışıyor ama bu Android sürümüne bağlanamıyor, bu yüzden koruma kapalı. Ayrıntılar nedenini gösterir.</string>
+    <string name="status_details">Ayrıntılar</string>
+
+    <!-- Uygulama seç -->
+    <string name="picker_title">Uygulama seçin</string>
+    <string name="picker_search">Uygulama ara</string>
+    <string name="picker_empty">Eşleşen uygulama yok.</string>
+    <string name="picker_error">Uygulamalar yüklenemedi.</string>
+    <string name="picker_this_user">Bu kullanıcı</string>
+
+    <!-- Bir uygulamanın kanalları -->
+    <string name="channels_hint">Bildirimleri yerinde kalacak kanalları açın. Bunlar kaydırılarak, toplu temizlemeyle ya da dokunarak kapatılamaz. Uygulama yine de kendi bildirimini güncelleyebilir veya kaldırabilir.</string>
+    <string name="channels_empty">Bu uygulamanın henüz bildirim kanalı yok. Bir kez bildirim göndermesini sağlayın, sonra bu sayfayı yeniden açın.</string>
+    <string name="channels_error">Kanallar yüklenemedi.</string>
+
+    <!-- Ayarlar -->
     <string name="settings_title">Ayarlar</string>
-    <string name="appearance">Görünüm</string>
-    <string name="theme_title">Tema</string>
+    <string name="settings_group_appearance">Görünüm</string>
+    <string name="settings_theme">Tema</string>
     <string name="theme_system">Sistem</string>
     <string name="theme_light">Açık</string>
     <string name="theme_dark">Koyu</string>
-    <string name="pure_black">Saf siyah</string>
-    <string name="pure_black_summary">Koyu temada siyah arka plan</string>
-    <string name="material_you">Material You renkleri</string>
-    <string name="material_you_summary">Duvar kâğıdınızın renklerini kullan</string>
-    <string name="palette">Palet</string>
-    <string name="custom_color_title">Özel renk</string>
-    <string name="hex_hint">Onaltılı renk, örn. 2E7D6B</string>
-    <string name="apply">Uygula</string>
-    <string name="cancel">Vazgeç</string>
-    <string name="close">Kapat</string>
-    <string name="copy">Kopyala</string>
-    <string name="copied">Panoya kopyalandı</string>
-    <string name="language">Dil</string>
+    <string name="settings_pure_black">Saf siyah</string>
+    <string name="settings_pure_black_summary">Koyu temada siyah arka plan</string>
+    <string name="settings_material_you">Material You renkleri</string>
+    <string name="settings_material_you_summary">Duvar kâğıdınızın renklerini kullan</string>
+    <string name="settings_palette">Palet</string>
+    <string name="settings_custom_color">Özel renk</string>
+    <string name="settings_hex_hint">Onaltılı renk, örn. 2E7D6B</string>
+    <string name="pal_ocean">Okyanus</string>
+    <string name="pal_turquoise">Turkuaz</string>
+    <string name="pal_forest">Orman</string>
+    <string name="pal_amber">Kehribar</string>
+    <string name="pal_coral">Mercan</string>
+    <string name="pal_rose">Gül</string>
+    <string name="pal_plum">Erik</string>
+    <string name="pal_lavender">Lavanta</string>
+    <string name="pal_night">Gece</string>
+    <string name="pal_graphite">Grafit</string>
+    <string name="settings_group_language">Dil</string>
+    <string name="settings_language">Uygulama dili</string>
     <string name="language_system">Sistem varsayılanı</string>
-    <string name="data_title">Korunanlar listesi</string>
-    <string name="export_title">Dışa aktar</string>
-    <string name="export_summary">Listeyi bir metin dosyasına kaydet</string>
-    <string name="import_title">İçe aktar</string>
-    <string name="import_summary">Kayıtlı bir listedeki girdileri ekle</string>
-    <string name="export_done">%1$d kanal dışa aktarıldı</string>
-    <string name="import_done">İçe aktarıldı: %1$d eklendi, %2$d atlandı</string>
-    <string name="file_error">Dosya okunamadı ya da yazılamadı.</string>
-    <string name="diagnostics">Tanılama</string>
-    <string name="hooks_and_log">Kancalar ve günlük</string>
-    <string name="hooks_and_log_summary">Hata bildirimine kopyalayın</string>
-    <string name="log_title">Günlük (en yeni üstte)</string>
-    <string name="no_response_text">Modül yanıt vermiyor.</string>
-    <string name="about">Hakkında</string>
-    <string name="about_version">Sürüm %1$s (kanca sürümü %2$d)</string>
+    <string name="settings_group_list">Korunanlar listesi</string>
+    <string name="settings_export">Dışa aktar</string>
+    <string name="settings_export_summary">Listeyi bir metin dosyasına kaydet</string>
+    <string name="settings_import">İçe aktar</string>
+    <string name="settings_import_summary">Kayıtlı bir listedeki girdileri ekle</string>
+    <plurals name="settings_export_done">
+        <item quantity="one">%1$d kanal dışa aktarıldı</item>
+        <item quantity="other">%1$d kanal dışa aktarıldı</item>
+    </plurals>
+    <string name="settings_import_done">İçe aktarıldı: %1$d eklendi, %2$d atlandı</string>
+    <string name="settings_group_about">Hakkında</string>
+    <string name="settings_diagnostics">Ayrıntılar ve günlük</string>
+    <string name="settings_diagnostics_summary">Hata bildirimine kopyalayın</string>
+    <string name="settings_about">NotifLock hakkında</string>
+    <string name="about_version">Sürüm %1$s (modül sürümü %2$d)</string>
     <string name="about_source">Kaynak kodu</string>
     <string name="about_license">Lisans: GNU Genel Kamu Lisansı sürüm 3 (GPL-3.0). Bu program özgür yazılımdır: lisansın koşulları altında dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.</string>
 </resources>

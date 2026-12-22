@@ -3,6 +3,18 @@
 <!-- release.yml takes the notes from the heading "## <versionName>" exactly. Keep that form:
      no brackets, no date. -->
 
+## 0.2.0
+
+- Rebuilt the app interface with Jetpack Compose and Material 3 Expressive (still one screen).
+- Hook version 2: channel names come from the hook, so imported entries show names instead of ids.
+  Reboot once after updating.
+- The module status is checked separately from commands: a failed toggle no longer turns the whole
+  app into "Module not responding". Lists have a timeout and a Retry button.
+- Pages survive rotation and use the predictive back gesture; removing protection can be undone.
+- The app picker can list apps of work profiles and other users.
+- The language row opens Android's per-app language screen.
+- Rewrote the strings in English and Turkish with one set of terms: module, protection, channel.
+
 ## 0.1.0
 
 Initial release.

@@ -31,6 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The part of the module that runs inside system_server (LSPosed scope: System Framework).
@@ -82,6 +83,9 @@ final class SystemHook {
     private static volatile Host host;
     private static volatile Object nms;
     private static volatile String hookSummary = "";
+    private static volatile boolean hookActive;
+    /** Names of protected channels, learned whenever the app's channels are read. Bounded by the list. */
+    private static final Map<String, String> channelNameCache = new ConcurrentHashMap<>();
     private static volatile boolean receiverRegistered;
     private static int receiverAttempts;
 
@@ -147,6 +151,7 @@ final class SystemHook {
         summary.append('\n').append(hooked > 0 ? "✓ " : "✗ ").append("fixNotification");
         if (hooked > 1) summary.append(" (").append(hooked).append(" methods)");
         hookSummary = summary.toString();
+        hookActive = hooked > 0;
         if (hooked == 0) log("fixNotification was not found; protection is inactive");
     }
 
@@ -244,12 +249,13 @@ final class SystemHook {
                                 intent.getStringArrayExtra(Protocol.EXTRA_REMOVE));
                         break;
                     case Protocol.CMD_APPS:
-                        extra.putStringArray(Protocol.REPLY_APPS, appList(context));
+                        extra.putStringArray(Protocol.REPLY_APPS,
+                                appList(context, intent.getIntExtra(Protocol.EXTRA_USER, 0)));
                         break;
                     case Protocol.CMD_CHANNELS:
                         extra.putStringArray(Protocol.REPLY_CHANNELS,
                                 channelList(intent.getIntExtra(Protocol.EXTRA_USER, 0),
-                                        intent.getStringExtra(Protocol.EXTRA_PACKAGE)));
+                                        intent.getStringExtra(Protocol.EXTRA_PACKAGE), false));
                         break;
                     default:
                         break;
@@ -297,17 +303,45 @@ final class SystemHook {
         Bundle b = new Bundle();
         b.putInt(Protocol.REPLY_VERSION, Protocol.HOOK_VERSION);
         b.putString(Protocol.REPLY_HOOKS, hookSummary);
-        b.putStringArray(Protocol.REPLY_PROTECTED, new TreeSet<>(protectedEntries).toArray(new String[0]));
+        b.putBoolean(Protocol.REPLY_HOOK_OK, hookActive);
+        String[] entries = new TreeSet<>(protectedEntries).toArray(new String[0]);
+        b.putStringArray(Protocol.REPLY_PROTECTED, entries);
+        b.putStringArray(Protocol.REPLY_NAMES, namesFor(entries));
         synchronized (logLines) {
             b.putStringArray(Protocol.REPLY_LOG, logLines.toArray(new String[0]));
         }
         return b;
     }
 
-    /** Installed apps as "package\nlabel", from system_server's package manager. */
-    private static String[] appList(Context context) {
+    /** Names of the given protected entries; each app's channels are read once per call. */
+    private static String[] namesFor(String[] entries) {
+        Set<String> read = new HashSet<>();
+        String[] names = new String[entries.length];
+        for (int i = 0; i < entries.length; i++) {
+            String[] p = Protocol.parse(entries[i]);
+            if (p != null && read.add(p[0] + "|" + p[1])) {
+                channelList(Integer.parseInt(p[0]), p[1], true);
+            }
+            String name = channelNameCache.get(entries[i]);
+            names[i] = name == null ? "" : name;
+        }
+        return names;
+    }
+
+    /** Installed apps of one user as "package\nlabel", from system_server's package manager. */
+    @SuppressWarnings("unchecked")
+    private static String[] appList(Context context, int user) {
         PackageManager pm = context.getPackageManager();
-        List<ApplicationInfo> apps = pm.getInstalledApplications(0);
+        List<ApplicationInfo> apps;
+        try {
+            apps = (List<ApplicationInfo>) Reflect.call(pm, "getInstalledApplicationsAsUser", 0, user);
+        } catch (Throwable t) {
+            if (user != 0) {
+                log("Could not list the apps of user " + user + ": " + t);
+                return new String[0];
+            }
+            apps = pm.getInstalledApplications(0);
+        }
         String[] result = new String[apps.size()];
         for (int i = 0; i < result.length; i++) {
             ApplicationInfo ai = apps.get(i);
@@ -323,7 +357,7 @@ final class SystemHook {
     }
 
     /** The notification channels of one app for one user, as "id\nname". */
-    private static String[] channelList(int user, String packageName) {
+    private static String[] channelList(int user, String packageName, boolean quiet) {
         Object service = nms;
         if (service == null || packageName == null) return new String[0];
         try {
@@ -337,10 +371,12 @@ final class SystemHook {
             for (Object o : list) {
                 android.app.NotificationChannel channel = (android.app.NotificationChannel) o;
                 result.add(channel.getId() + "\n" + channel.getName());
+                String entry = Protocol.entry(user, packageName, channel.getId());
+                if (protectedEntries.contains(entry)) channelNameCache.put(entry, String.valueOf(channel.getName()));
             }
             return result.toArray(new String[0]);
         } catch (Throwable t) {
-            log("Could not read channels of " + packageName + ": " + t);
+            if (!quiet) log("Could not read channels of " + packageName + ": " + t);
             return new String[0];
         }
     }
@@ -363,6 +399,7 @@ final class SystemHook {
             saveProtected();
         }
         for (String e : removed) {
+            channelNameCache.remove(e);
             log("Unprotected: " + e);
             refresh(e, false);
         }
