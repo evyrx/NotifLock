@@ -5,7 +5,12 @@ plugins {
 
 android {
     namespace = 'dev.evyrx.NotifLock'
-    compileSdk = 37
+    // The Compose 1.13 libraries need Android 37.1 APIs.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = 'dev.evyrx.NotifLock'
