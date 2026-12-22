@@ -8,7 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Process
-import android.os.UserHandle
+import android.os.UserManager
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -175,11 +175,18 @@ private fun loadIcon(context: Context, packageName: String, user: Int, px: Int):
     if (user == Process.myUid() / 100000) {
         context.packageManager.getApplicationIcon(packageName).toImageBitmap(px)
     } else {
-        context.getSystemService(LauncherApps::class.java)
-            ?.getActivityList(packageName, UserHandle.of(user))
-            ?.firstOrNull()
-            ?.getBadgedIcon(0)
-            ?.toImageBitmap(px)
+        // UserHandle.of is not public; the handles of this user's profiles are, and their hash code is the user id.
+        val handle = context.getSystemService(UserManager::class.java)
+            ?.userProfiles?.firstOrNull { it.hashCode() == user }
+        if (handle == null) {
+            null
+        } else {
+            context.getSystemService(LauncherApps::class.java)
+                ?.getActivityList(packageName, handle)
+                ?.firstOrNull()
+                ?.getBadgedIcon(0)
+                ?.toImageBitmap(px)
+        }
     }
 }.getOrNull()
 
