@@ -6,14 +6,17 @@
 ## 0.2.0
 
 - Rebuilt the app interface with Jetpack Compose and Material 3 Expressive (still one screen).
-- Hook version 2: channel names come from the hook, so imported entries show names instead of ids.
-  Reboot once after updating.
+- Hook version 3: channel names, app sizes, install dates and profile types come from the hook, so
+  imported entries show names instead of ids. Reboot once after updating.
 - The module status is checked separately from commands: a failed toggle no longer turns the whole
   app into "Module not responding". Lists have a timeout and a Retry button.
 - Pages survive rotation and use the predictive back gesture; removing protection can be undone.
-- The app picker can list apps of work profiles and other users.
+- The app picker has a search field with a sort and filter button (name, size, recently installed or
+  updated, system apps) and profile chips for work profiles and other users. It remembers the sort.
+- Profiles are named Main profile, Work profile and Profile N; pages open with a shorter, steadier
+  transition and the app page has a slim top bar.
 - The language row opens Android's per-app language screen.
-- Rewrote the strings in English and Turkish with one set of terms: module, protection, channel.
+- Rewrote the strings in English and Turkish with one set of terms: module, pin, channel.
 
 ## 0.1.0
 

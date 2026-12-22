@@ -31,12 +31,10 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -57,14 +55,18 @@ private class AppGroup(
     val channels: List<ProtectedChannel>,
 )
 
-private fun buildGroups(context: Context, channels: List<ProtectedChannel>): List<AppGroup> {
+private fun buildGroups(
+    context: Context,
+    channels: List<ProtectedChannel>,
+    cache: Map<Int, List<AppRef>>,
+): List<AppGroup> {
     val pm = context.packageManager
     val me = Process.myUid() / 100000
     return channels
         .groupBy { it.user to it.packageName }
         .map { (key, list) ->
             val (user, pkg) = key
-            var label = pkg
+            var label = cache[user]?.firstOrNull { it.packageName == pkg }?.label ?: pkg
             var installed = false
             if (user == me) {
                 try {
@@ -82,17 +84,18 @@ private fun buildGroups(context: Context, channels: List<ProtectedChannel>): Lis
 @Composable
 fun HomeScreen(
     state: UiState,
+    appCache: Map<Int, List<AppRef>>,
     listState: LazyListState,
     pending: Map<String, Boolean>,
     onSettings: () -> Unit,
     onRetry: () -> Unit,
     onDetails: () -> Unit,
-    onOpenApp: (user: Int, packageName: String) -> Unit,
+    onOpenApp: (user: Int, packageName: String, label: String) -> Unit,
     onRemove: (ProtectedChannel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val groups = remember(state.channels) { buildGroups(context, state.channels) }
+    val groups = remember(state.channels, appCache) { buildGroups(context, state.channels, appCache) }
     Surface(modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background) {
         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
             item(key = "header") { HomeHeader(onSettings) }
@@ -101,16 +104,18 @@ fun HomeScreen(
                     state.status,
                     onRetry,
                     onDetails,
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
                 )
             }
             if (groups.isEmpty()) {
-                if (state.status is ModuleStatus.Active) item(key = "empty") { EmptyCard() }
+                if (state.status is ModuleStatus.Active) {
+                    item(key = "empty") { EmptyState(Modifier.fillParentMaxHeight(0.6f)) }
+                }
             } else {
                 item(key = "section") { SectionTitle(stringResource(R.string.home_section_protected)) }
                 for (g in groups) {
                     item(key = "app:${g.user}:${g.packageName}") {
-                        AppGroupCard(g, pending, onOpenApp, onRemove)
+                        AppGroupCard(g, state.userKinds, pending, onOpenApp, onRemove)
                     }
                 }
             }
@@ -131,21 +136,15 @@ private fun HomeHeader(onSettings: () -> Unit) {
             .fillMaxWidth()
             .background(cs.surfaceContainer, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .statusBarsPadding()
-            .padding(start = 24.dp, end = 16.dp, top = 20.dp, bottom = 20.dp),
+            .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                stringResource(R.string.app_name),
-                style = MaterialTheme.typography.displaySmall,
-                color = cs.primary,
-            )
-            Text(
-                stringResource(R.string.home_subtitle),
-                style = MaterialTheme.typography.titleMedium,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        Text(
+            stringResource(R.string.app_name),
+            style = MaterialTheme.typography.displaySmall,
+            color = cs.primary,
+            modifier = Modifier.weight(1f),
+        )
         FilledTonalIconButton(onClick = onSettings) {
             Icon(Icons.Rounded.Settings, contentDescription = stringResource(R.string.settings_title))
         }
@@ -176,7 +175,7 @@ private fun StatusCard(
         }
         is ModuleStatus.Active -> {
             title = stringResource(R.string.status_active_title)
-            body = stringResource(R.string.status_active_body, status.version)
+            body = stringResource(R.string.status_active_body)
             badge = true
             container = cs.primaryContainer
             content = cs.onPrimaryContainer
@@ -207,60 +206,62 @@ private fun StatusCard(
     Surface(
         onClick = onDetails,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         color = container,
         contentColor = content,
     ) {
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusBadge(badge, content.copy(alpha = 0.18f), size = 56.dp)
-            Column(Modifier.weight(1f).padding(start = 16.dp)) {
-                Text(title, style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusBadge(badge, content.copy(alpha = 0.18f), size = 40.dp)
+            Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(
                     body,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(top = 4.dp),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (retry) TextButton(onClick = onRetry) { Text(stringResource(R.string.common_retry)) }
-                    if (status != ModuleStatus.Checking) {
-                        TextButton(onClick = onDetails) { Text(stringResource(R.string.status_details)) }
-                    }
+                if (status != ModuleStatus.Checking) {
+                    Text(
+                        stringResource(R.string.status_tap_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = content.copy(alpha = 0.7f),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
             }
+            if (retry) TextButton(onClick = onRetry) { Text(stringResource(R.string.common_retry)) }
         }
     }
 }
 
+/** No frame, just a bell and two lines, centered in the space below the status card. */
 @Composable
-private fun EmptyCard() {
+private fun EmptyState(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp)
-            .background(cs.surfaceContainer, RoundedCornerShape(28.dp))
-            .padding(horizontal = 28.dp, vertical = 36.dp),
+            .padding(horizontal = 40.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        ShapedIcon(
+        Icon(
             Icons.Rounded.Notifications,
-            cs.primaryContainer,
-            cs.onPrimaryContainer,
-            size = 80.dp,
-            shape = MaterialShapes.Cookie9Sided.toShape(),
+            contentDescription = null,
+            tint = cs.onSurfaceVariant.copy(alpha = 0.6f),
+            modifier = Modifier.size(64.dp),
         )
         Text(
             stringResource(R.string.home_empty_title),
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 20.dp),
+            modifier = Modifier.padding(top = 16.dp),
         )
         Text(
             stringResource(R.string.home_empty_body),
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }
@@ -269,8 +270,9 @@ private fun EmptyCard() {
 @Composable
 private fun AppGroupCard(
     g: AppGroup,
+    kinds: Map<Int, Int>,
     pending: Map<String, Boolean>,
-    onOpenApp: (Int, String) -> Unit,
+    onOpenApp: (Int, String, String) -> Unit,
     onRemove: (ProtectedChannel) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -281,7 +283,7 @@ private fun AppGroupCard(
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        SegmentRow(segmentShape(0, count), onClick = { onOpenApp(g.user, g.packageName) }) {
+        SegmentRow(segmentShape(0, count), onClick = { onOpenApp(g.user, g.packageName, g.label) }) {
             AppIcon(g.packageName, g.user, 44.dp)
             Column(Modifier.weight(1f).padding(start = 16.dp)) {
                 Text(
@@ -291,7 +293,7 @@ private fun AppGroupCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val where = when {
-                    g.user != Process.myUid() / 100000 -> stringResource(R.string.home_user, g.user) + " · " + g.packageName
+                    g.user != Process.myUid() / 100000 -> profileName(g.user, kinds) + " · " + g.packageName
                     !g.installedHere -> stringResource(R.string.home_not_installed)
                     else -> g.packageName
                 }

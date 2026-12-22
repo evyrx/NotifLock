@@ -2,12 +2,20 @@
 
 package dev.evyrx.NotifLock
 
+import android.content.Context
+import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
 import android.os.Process
+import android.os.UserHandle
+import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,13 +26,18 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.materialIcon
+import androidx.compose.material.icons.materialPath
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Notifications
@@ -58,6 +71,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -154,19 +168,33 @@ private fun Drawable.toImageBitmap(px: Int): ImageBitmap {
     return bitmap.asImageBitmap()
 }
 
-/** The launcher icon of an app of this app's own user; a bell badge for anything else (other users, removed apps). */
+private val iconCache = LruCache<String, ImageBitmap>(200)
+
+/** The icon of an app of this user, or the launcher icon of an app of a work or other profile; null if neither is available. */
+private fun loadIcon(context: Context, packageName: String, user: Int, px: Int): ImageBitmap? = runCatching {
+    if (user == Process.myUid() / 100000) {
+        context.packageManager.getApplicationIcon(packageName).toImageBitmap(px)
+    } else {
+        context.getSystemService(LauncherApps::class.java)
+            ?.getActivityList(packageName, UserHandle.of(user))
+            ?.firstOrNull()
+            ?.getBadgedIcon(0)
+            ?.toImageBitmap(px)
+    }
+}.getOrNull()
+
+/** The icon of an app; a bell badge when there is none. Icons are cached, so scrolling does not decode them again. */
 @Composable
 fun AppIcon(packageName: String, user: Int, size: Dp, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val px = with(LocalDensity.current) { size.roundToPx() }
-    val icon by produceState<ImageBitmap?>(null, packageName, user, px) {
-        value = withContext(Dispatchers.Default) {
-            if (user != Process.myUid() / 100000) {
-                null
-            } else {
-                runCatching { context.packageManager.getApplicationIcon(packageName).toImageBitmap(px) }.getOrNull()
-            }
-        }
+    val key = "$user|$packageName|$px"
+    // The state outlives a change of key, so the value is always set: a row reused for another profile
+    // must not keep the icon of the first one.
+    val icon by produceState<ImageBitmap?>(iconCache.get(key), key) {
+        value = iconCache.get(key) ?: withContext(Dispatchers.Default) {
+            loadIcon(context, packageName, user, px)
+        }?.also { iconCache.put(key, it) }
     }
     val bitmap = icon
     if (bitmap != null) {
@@ -179,6 +207,40 @@ fun AppIcon(packageName: String, user: Int, size: Dp, modifier: Modifier = Modif
             modifier,
             size,
         )
+    }
+}
+
+/** "Main profile", "Work profile" or "Profile 12". */
+@Composable
+fun profileName(user: Int, kinds: Map<Int, Int>): String = when {
+    kinds[user] == UserKind.WORK -> stringResource(R.string.profile_work)
+    user == 0 -> stringResource(R.string.profile_main)
+    else -> stringResource(R.string.profile_other, user)
+}
+
+/** The Material "sort" icon: three bars that get shorter. The core icon set does not include it. */
+val SortIcon: ImageVector by lazy {
+    materialIcon(name = "Rounded.Sort") {
+        materialPath {
+            moveTo(3f, 18f)
+            horizontalLineToRelative(6f)
+            verticalLineToRelative(-2f)
+            horizontalLineTo(3f)
+            verticalLineToRelative(2f)
+            close()
+            moveTo(3f, 6f)
+            verticalLineToRelative(2f)
+            horizontalLineToRelative(18f)
+            verticalLineTo(6f)
+            horizontalLineTo(3f)
+            close()
+            moveTo(3f, 13f)
+            horizontalLineToRelative(12f)
+            verticalLineToRelative(-2f)
+            horizontalLineTo(3f)
+            verticalLineToRelative(2f)
+            close()
+        }
     }
 }
 
@@ -279,6 +341,79 @@ fun PageHeader(
             )
         }
         content()
+    }
+}
+
+/** Slim bar of an app's page: back button, icon, name, and package (and profile) in one row. */
+@Composable
+fun AppBar(
+    label: String,
+    subtitle: String,
+    packageName: String,
+    user: Int,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(cs.surfaceContainer, RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .statusBarsPadding()
+            .padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilledTonalIconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.common_back))
+        }
+        AppIcon(packageName, user, 40.dp, Modifier.padding(start = 12.dp))
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** Grey placeholder rows that pulse while a list loads, so the page keeps its shape instead of jumping. */
+@Composable
+fun SkeletonList(rows: Int, modifier: Modifier = Modifier, icon: Boolean = true) {
+    val cs = MaterialTheme.colorScheme
+    val pulse = rememberInfiniteTransition(label = "skeleton")
+    val alpha = pulse.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+        label = "skeleton alpha",
+    )
+    Column(
+        modifier
+            .fillMaxWidth()
+            .padding(16.dp)
+            .graphicsLayer { this.alpha = alpha.value },
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        repeat(rows) { i ->
+            SegmentRow(segmentShape(i, rows)) {
+                if (icon) Box(Modifier.size(40.dp).background(cs.surfaceContainerHighest, CircleShape))
+                Column(Modifier.weight(1f).padding(start = if (icon) 16.dp else 0.dp)) {
+                    Box(Modifier.fillMaxWidth(0.5f).height(14.dp).background(cs.surfaceContainerHighest, RoundedCornerShape(7.dp)))
+                    Spacer(Modifier.height(8.dp))
+                    Box(Modifier.fillMaxWidth(0.8f).height(10.dp).background(cs.surfaceContainerHighest, RoundedCornerShape(5.dp)))
+                }
+            }
+        }
     }
 }
 

@@ -17,36 +17,47 @@
     <string name="error_file">The file could not be read or written.</string>
 
     <!-- Home -->
-    <string name="home_subtitle">Keep chosen notifications in place</string>
-    <string name="home_protect">Protect</string>
-    <string name="home_section_protected">Protected channels</string>
-    <string name="home_empty_title">Nothing protected yet</string>
-    <string name="home_empty_body">Tap Protect, pick an app and switch on the channels whose notifications should stay.</string>
-    <string name="home_user">User %1$d</string>
+    <string name="home_protect">Pin</string>
+    <string name="home_section_protected">Pinned channels</string>
+    <string name="home_empty_title">No pinned notifications yet</string>
+    <string name="home_empty_body">Tap Pin, choose an app and switch on the channels whose notifications should stay.</string>
     <string name="home_not_installed">Not installed</string>
-    <string name="home_remove">Remove protection from %1$s</string>
-    <string name="home_removed">Protection removed from %1$s</string>
-    <string name="home_unavailable">Protection is not available right now. See the status card.</string>
+    <string name="home_remove">Unpin %1$s</string>
+    <string name="home_removed">%1$s unpinned</string>
+    <string name="home_unavailable">Pinning is not available right now. See the status card.</string>
 
     <!-- Module status: title, cause, what to do -->
     <string name="status_checking_title">Checking the module…</string>
     <string name="status_checking_body">Waiting for the module to answer.</string>
     <string name="status_active_title">Module active</string>
-    <string name="status_active_body">Protection is working. Module version %1$d.</string>
+    <string name="status_active_body">Notification pinning is working.</string>
     <string name="status_no_response_title">Module not responding</string>
     <string name="status_no_response_body">The module is not running. Enable NotifLock in LSPosed with System Framework in scope, then reboot.</string>
     <string name="status_reboot_title">Reboot needed</string>
     <string name="status_reboot_body">The loaded module is version %1$d but this app needs version %2$d. Reboot the phone to load the new one.</string>
-    <string name="status_unavailable_title">Protection unavailable</string>
-    <string name="status_unavailable_body">The module is running but cannot hook this Android version, so protection is off. Details show why.</string>
-    <string name="status_details">Details</string>
+    <string name="status_unavailable_title">Pinning unavailable</string>
+    <string name="status_unavailable_body">The module is running but cannot hook this Android version, so pinning is off. Details show why.</string>
+    <string name="status_tap_hint">Tap for details</string>
 
     <!-- Choose an app -->
     <string name="picker_title">Choose an app</string>
     <string name="picker_search">Search apps</string>
     <string name="picker_empty">No apps match.</string>
     <string name="picker_error">The apps could not be loaded.</string>
-    <string name="picker_this_user">This user</string>
+    <string name="picker_filter">Sort and filter</string>
+    <string name="picker_sort_name_asc">Name A–Z</string>
+    <string name="picker_sort_name_desc">Name Z–A</string>
+    <string name="picker_sort_size_asc">Size, small to large</string>
+    <string name="picker_sort_size_desc">Size, large to small</string>
+    <string name="picker_sort_installed">Recently installed</string>
+    <string name="picker_sort_updated">Recently updated</string>
+    <string name="picker_system">Show system apps</string>
+    <string name="picker_system_summary">Off by default</string>
+
+    <!-- Profiles -->
+    <string name="profile_main">Main profile</string>
+    <string name="profile_work">Work profile</string>
+    <string name="profile_other">Profile %1$d</string>
 
     <!-- Channels of one app -->
     <string name="channels_hint">Switch on the channels whose notifications should stay. They cannot be swiped away, cleared or closed by a tap. The app can still update or remove them itself.</string>
@@ -80,7 +91,7 @@
     <string name="settings_group_language">Language</string>
     <string name="settings_language">App language</string>
     <string name="language_system">System default</string>
-    <string name="settings_group_list">Protected list</string>
+    <string name="settings_group_list">Pinned list</string>
     <string name="settings_export">Export</string>
     <string name="settings_export_summary">Save the list to a text file</string>
     <string name="settings_import">Import</string>

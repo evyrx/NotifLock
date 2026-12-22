@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -307,6 +308,7 @@ final class SystemHook {
         String[] entries = new TreeSet<>(protectedEntries).toArray(new String[0]);
         b.putStringArray(Protocol.REPLY_PROTECTED, entries);
         b.putStringArray(Protocol.REPLY_NAMES, namesFor(entries));
+        b.putStringArray(Protocol.REPLY_USERS, userList());
         synchronized (logLines) {
             b.putStringArray(Protocol.REPLY_LOG, logLines.toArray(new String[0]));
         }
@@ -328,32 +330,92 @@ final class SystemHook {
         return names;
     }
 
-    /** Installed apps of one user as "package\nlabel", from system_server's package manager. */
+    /**
+     * Installed apps of one user as "package\nsystem|installed|updated|size\nlabel", from system_server's
+     * package manager. An updated system app counts as a normal app, because people treat it like one.
+     */
     @SuppressWarnings("unchecked")
     private static String[] appList(Context context, int user) {
         PackageManager pm = context.getPackageManager();
-        List<ApplicationInfo> apps;
+        List<PackageInfo> packages = null;
+        List<ApplicationInfo> apps = null;
         try {
-            apps = (List<ApplicationInfo>) Reflect.call(pm, "getInstalledApplicationsAsUser", 0, user);
+            packages = (List<PackageInfo>) Reflect.call(pm, "getInstalledPackagesAsUser", 0, user);
         } catch (Throwable t) {
-            if (user != 0) {
-                log("Could not list the apps of user " + user + ": " + t);
-                return new String[0];
-            }
-            apps = pm.getInstalledApplications(0);
+            log("Could not list the packages of user " + user + ": " + t);
         }
-        String[] result = new String[apps.size()];
-        for (int i = 0; i < result.length; i++) {
-            ApplicationInfo ai = apps.get(i);
+        if (packages == null) {
+            try {
+                apps = (List<ApplicationInfo>) Reflect.call(pm, "getInstalledApplicationsAsUser", 0, user);
+            } catch (Throwable t) {
+                if (user != 0) {
+                    log("Could not list the apps of user " + user + ": " + t);
+                    return new String[0];
+                }
+                apps = pm.getInstalledApplications(0);
+            }
+        }
+        int count = packages != null ? packages.size() : apps.size();
+        List<String> result = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            ApplicationInfo ai;
+            long installed = 0, updated = 0;
+            if (packages != null) {
+                PackageInfo info = packages.get(i);
+                ai = info.applicationInfo;
+                installed = info.firstInstallTime;
+                updated = info.lastUpdateTime;
+            } else {
+                ai = apps.get(i);
+            }
+            if (ai == null) continue;
             CharSequence label;
             try {
                 label = ai.loadLabel(pm);
             } catch (Throwable t) {
                 label = ai.packageName;
             }
-            result[i] = ai.packageName + "\n" + label;
+            boolean system = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0
+                    && (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0;
+            result.add(ai.packageName + "\n" + (system ? 1 : 0) + "|" + installed + "|" + updated + "|"
+                    + apkSize(ai) + "\n" + label);
         }
-        return result;
+        return result.toArray(new String[0]);
+    }
+
+    /** Size of the app's APK files in bytes; 0 when they cannot be read. */
+    private static long apkSize(ApplicationInfo ai) {
+        long size = 0;
+        try {
+            if (ai.sourceDir != null) size += new File(ai.sourceDir).length();
+            if (ai.splitSourceDirs != null) {
+                for (String split : ai.splitSourceDirs) size += new File(split).length();
+            }
+        } catch (Throwable ignored) {
+            // A size is only used for sorting.
+        }
+        return size;
+    }
+
+    /** The users of the device as "id|kind": 0 main user, 1 work profile, 2 other profile. */
+    private static String[] userList() {
+        Object service = nms;
+        if (service == null) return new String[0];
+        try {
+            Context context = (Context) Reflect.call(service, "getContext");
+            Object um = context.getSystemService(Context.USER_SERVICE);
+            List<?> users = (List<?>) Reflect.call(um, "getUsers");
+            List<String> result = new ArrayList<>();
+            for (Object info : users) {
+                int id = (Integer) Reflect.getField(info, "id");
+                boolean profile = (Boolean) Reflect.call(info, "isProfile");
+                boolean work = (Boolean) Reflect.call(info, "isManagedProfile");
+                result.add(id + "|" + (!profile ? 0 : work ? 1 : 2));
+            }
+            return result.toArray(new String[0]);
+        } catch (Throwable t) {
+            return new String[0];
+        }
     }
 
     /** The notification channels of one app for one user, as "id\nname". */

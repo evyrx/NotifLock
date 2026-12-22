@@ -12,6 +12,8 @@ class Prefs(context: Context) {
         dynamic = prefs.getBoolean("dynamic", true),
         palette = prefs.getInt("palette", 0),
         customColor = prefs.getInt("custom", UiSettings.DEFAULT_CUSTOM),
+        sort = prefs.getInt("sort", AppSort.NAME_ASC).coerceIn(AppSort.NAME_ASC, AppSort.UPDATED),
+        showSystem = prefs.getBoolean("system", false),
     )
 
     fun save(s: UiSettings) {
@@ -21,6 +23,8 @@ class Prefs(context: Context) {
             .putBoolean("dynamic", s.dynamic)
             .putInt("palette", s.palette)
             .putInt("custom", s.customColor)
+            .putInt("sort", s.sort)
+            .putBoolean("system", s.showSystem)
             .apply()
     }
 }

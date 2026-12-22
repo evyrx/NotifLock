@@ -2,8 +2,38 @@ package dev.evyrx.NotifLock
 
 import android.os.Bundle
 
-/** An installed app as reported by the hook. */
-data class AppRef(val packageName: String, val label: String)
+/**
+ * An installed app as reported by the hook. [system] is true for apps that came with the phone and were
+ * never updated; [installed] and [updated] are times in milliseconds and [size] is the APK size in bytes.
+ */
+data class AppRef(
+    val packageName: String,
+    val label: String,
+    val system: Boolean = false,
+    val installed: Long = 0,
+    val updated: Long = 0,
+    val size: Long = 0,
+) {
+    /** Lower-case text the search looks in; built once, not on every key press. */
+    val search: String = (label + "\n" + packageName).lowercase()
+}
+
+/** Ways to order the app list. The numbers are stored in the settings, so they must not change. */
+object AppSort {
+    const val NAME_ASC = 0
+    const val NAME_DESC = 1
+    const val SIZE_ASC = 2
+    const val SIZE_DESC = 3
+    const val INSTALLED = 4
+    const val UPDATED = 5
+}
+
+/** What kind of user the hook reported: the main user, a work profile or any other profile. */
+object UserKind {
+    const val MAIN = 0
+    const val WORK = 1
+    const val OTHER = 2
+}
 
 /** A notification channel of one app. [name] falls back to the id when the app gave none. */
 data class ChannelRef(val id: String, val name: String)
@@ -29,6 +59,9 @@ class HookReply(b: Bundle) {
     val apps: List<AppRef>?
     val appChannels: List<ChannelRef>?
 
+    /** User id to [UserKind]; empty when the hook could not tell. */
+    val userKinds: Map<Int, Int>
+
     init {
         val entries = b.getStringArray(Protocol.REPLY_PROTECTED) ?: emptyArray()
         val names = b.getStringArray(Protocol.REPLY_NAMES) ?: emptyArray()
@@ -36,9 +69,25 @@ class HookReply(b: Bundle) {
             val p = Protocol.parse(e) ?: return@mapIndexedNotNull null
             ProtectedChannel(p[0].toInt(), p[1], p[2], names.getOrNull(i) ?: "")
         }
+        userKinds = b.getStringArray(Protocol.REPLY_USERS)?.mapNotNull { s ->
+            val parts = s.split('|')
+            val id = parts.getOrNull(0)?.toIntOrNull()
+            val kind = parts.getOrNull(1)?.toIntOrNull()
+            if (id != null && kind != null) id to kind else null
+        }?.toMap().orEmpty()
         apps = b.getStringArray(Protocol.REPLY_APPS)?.mapNotNull { s ->
-            val nl = s.indexOf('\n')
-            if (nl > 0) AppRef(s.substring(0, nl), s.substring(nl + 1)) else null
+            val first = s.indexOf('\n')
+            val second = if (first > 0) s.indexOf('\n', first + 1) else -1
+            if (second < 0) return@mapNotNull null
+            val meta = s.substring(first + 1, second).split('|')
+            AppRef(
+                packageName = s.substring(0, first),
+                label = s.substring(second + 1),
+                system = meta.getOrNull(0) == "1",
+                installed = meta.getOrNull(1)?.toLongOrNull() ?: 0,
+                updated = meta.getOrNull(2)?.toLongOrNull() ?: 0,
+                size = meta.getOrNull(3)?.toLongOrNull() ?: 0,
+            )
         }
         appChannels = b.getStringArray(Protocol.REPLY_CHANNELS)?.map { s ->
             val nl = s.indexOf('\n')
@@ -88,7 +137,7 @@ sealed interface Page {
         override val depth = 1
     }
 
-    data class Channels(val user: Int, val packageName: String) : Page {
+    data class Channels(val user: Int, val packageName: String, val label: String) : Page {
         override val depth = 2
     }
 }
@@ -101,6 +150,9 @@ data class UiSettings(
     /** Index into [Palettes.list], or [Palettes.CUSTOM]. */
     val palette: Int = 0,
     val customColor: Int = DEFAULT_CUSTOM,
+    /** One of [AppSort] for the app list. */
+    val sort: Int = AppSort.NAME_ASC,
+    val showSystem: Boolean = false,
 ) {
     companion object {
         const val MODE_SYSTEM = 0

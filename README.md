@@ -29,22 +29,23 @@ swipes, "Clear all" and taps that would close them. The owning app can still upd
 
 ## Usage
 
-1. Tap **Protect** and pick an app (a switch appears for work profiles and other users).
+1. Tap **Pin** and pick an app. Chips switch between the main profile, a work profile and other
+   profiles; the button next to the search field sorts the list and shows or hides system apps.
 2. Switch on the notification channels that should stay in the shade.
-3. Remove protection from the home screen with the close button; Undo is offered.
+3. Unpin from the home screen with the close button; Undo is offered.
 
 Settings holds the theme, the language (English or Turkish, set in Android's per-app language
-screen), and export/import of the protected list. The app needs `QUERY_ALL_PACKAGES` to list every
+screen), and export/import of the pinned list. The app needs `QUERY_ALL_PACKAGES` to list every
 installed app. Only this app can talk to the hook, through a signature permission.
 
 ## Troubleshooting
 
 | Status card | What to do |
 |---|---|
-| Module active | Nothing, protection is working. |
+| Module active | Nothing, pinning is working. |
 | Module not responding | Enable NotifLock in LSPosed with System Framework in scope, then reboot. |
 | Reboot needed | The loaded module is older than the app. Reboot. |
-| Protection unavailable | `fixNotification` was not found, so protection is off. Tap Details to see why. |
+| Pinning unavailable | `fixNotification` was not found, so pinning is off. Tap the card to see why. |
 
 A failed command (for example a toggle) only shows a message; it does not change the status card.
 When reporting a bug, include the text from Details (also under Settings > Details and log).

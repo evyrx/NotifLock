@@ -9,12 +9,22 @@ import android.os.UserManager
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import java.text.Collator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +37,8 @@ data class UiState(
     val hookVersion: Int? = null,
     val log: List<String> = emptyList(),
     val users: List<Int> = listOf(0),
+    /** User id to [UserKind], as far as the hook told. */
+    val userKinds: Map<Int, Int> = emptyMap(),
 )
 
 /** A line for the snackbar, with an optional action. */
@@ -56,6 +68,40 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val _pickerUser = MutableStateFlow(myUser)
     val pickerUser: StateFlow<Int> = _pickerUser.asStateFlow()
+
+    /** The search text of the app picker. It lives here so it survives opening an app and coming back. */
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    /** Tells the picker to jump to the top of its list. */
+    private val scrollChannel = Channel<Unit>(Channel.CONFLATED)
+    val scrollToTop = scrollChannel.receiveAsFlow()
+
+    /** Set when a search, sort or filter change is under way; the list goes to the top once the new one is ready. */
+    private var scrollPending = false
+
+    /** The picker's list after search, system filter and sorting, worked out off the main thread. */
+    @OptIn(FlowPreview::class)
+    val shownApps: StateFlow<Load<List<AppRef>>> = combine(
+        _apps,
+        _query.debounce { if (it.isEmpty()) 0L else 100L },
+        _settings.map { it.sort to it.showSystem }.distinctUntilChanged(),
+    ) { apps, q, options -> filterApps(apps, q, options.first, options.second) }
+        .flowOn(Dispatchers.Default)
+        .onEach {
+            // The list has changed after a search, sort or filter change: now it can go back to the top.
+            if (scrollPending && it is Load.Done) {
+                scrollPending = false
+                scrollChannel.trySend(Unit)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Load.Loading)
+
+    /** Apps already read from the hook, per user, so lists and labels show without waiting. */
+    private val _appCache = MutableStateFlow<Map<Int, List<AppRef>>>(emptyMap())
+    val appCache: StateFlow<Map<Int, List<AppRef>>> = _appCache.asStateFlow()
+    private val warming = mutableSetOf<Int>()
+
 
     private val _channelList = MutableStateFlow<Load<List<ChannelRef>>>(Load.Loading)
     val channelList: StateFlow<Load<List<ChannelRef>>> = _channelList.asStateFlow()
@@ -95,7 +141,22 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                 hooks = r.hooks,
                 hookVersion = r.version,
                 log = r.log,
+                userKinds = r.userKinds.ifEmpty { it.userKinds },
             )
+        }
+        warmLabels(r.channels)
+    }
+
+    /** Reads the apps of other users that have protected channels, so the home screen can name them. */
+    private fun warmLabels(channels: List<ProtectedChannel>) {
+        for (user in channels.map { it.user }.toSet()) {
+            if (user == myUser || _appCache.value.containsKey(user) || !warming.add(user)) continue
+            viewModelScope.launch {
+                val extras = Bundle().apply { putInt(Protocol.EXTRA_USER, user) }
+                val list = (client.send(Protocol.CMD_APPS, extras) as? HookResult.Ok)?.reply?.apps
+                if (list != null) _appCache.update { it + (user to list) }
+                warming.remove(user)
+            }
         }
     }
 
@@ -173,35 +234,48 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             return
         }
         _pickerUser.value = myUser
+        _query.value = ""
+        scrollChannel.trySend(Unit)
         push(Page.Picker)
         loadApps()
     }
 
     fun selectUser(user: Int) {
+        if (user == _pickerUser.value) return
         _pickerUser.value = user
+        scrollPending = true
         loadApps()
     }
 
+    fun setQuery(text: String) {
+        if (text == _query.value) return
+        _query.value = text
+        scrollPending = true
+    }
+
+    /** Shows the cached list of the user at once, if there is one, and reads a fresh one from the hook. */
     fun loadApps() {
         val user = _pickerUser.value
         val token = ++appsToken
-        _apps.value = Load.Loading
+        val cached = _appCache.value[user]
+        _apps.value = if (cached != null) Load.Done(cached) else Load.Loading
         viewModelScope.launch {
             val extras = Bundle().apply { putInt(Protocol.EXTRA_USER, user) }
             val r = client.send(Protocol.CMD_APPS, extras)
             if (token != appsToken) return@launch
             val list = (r as? HookResult.Ok)?.reply?.apps
             if (r is HookResult.Ok) apply(r.reply)
-            _apps.value = if (list != null) {
-                Load.Done(list.sortedBy { it.label.lowercase() })
-            } else {
-                Load.Failed
+            if (list != null) {
+                _appCache.update { it + (user to list) }
+                _apps.value = Load.Done(list)
+            } else if (cached == null) {
+                _apps.value = Load.Failed
             }
         }
     }
 
-    fun openChannels(user: Int, packageName: String) {
-        push(Page.Channels(user, packageName))
+    fun openChannels(user: Int, packageName: String, label: String) {
+        push(Page.Channels(user, packageName, label))
         loadChannels(user, packageName)
     }
 
@@ -283,6 +357,18 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setPalette(index: Int) = update { it.copy(palette = index) }
     fun setCustomColor(argb: Int) = update { it.copy(palette = Palettes.CUSTOM, customColor = argb) }
 
+    fun setSort(sort: Int) {
+        if (sort == _settings.value.sort) return
+        update { it.copy(sort = sort) }
+        scrollPending = true
+    }
+
+    fun setShowSystem(on: Boolean) {
+        if (on == _settings.value.showSystem) return
+        update { it.copy(showSystem = on) }
+        scrollPending = true
+    }
+
     // ------------------------------------------------------------------ diagnostics
 
     /** Text for bug reports. Kept in English on purpose so that maintainers can read it. */
@@ -315,4 +401,21 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         const val PER_USER_RANGE = 100000
         const val MAX_IMPORT_LINES = 20_000
     }
+}
+
+/** Search, system filter and sorting of the app picker. Runs off the main thread. */
+private fun filterApps(apps: Load<List<AppRef>>, query: String, sort: Int, showSystem: Boolean): Load<List<AppRef>> {
+    if (apps !is Load.Done) return apps
+    val q = query.trim().lowercase()
+    val list = apps.value.filter { (showSystem || !it.system) && (q.isEmpty() || it.search.contains(q)) }
+    val byName = compareBy(Collator.getInstance()) { app: AppRef -> app.label }
+    val sorted = when (sort) {
+        AppSort.NAME_DESC -> list.sortedWith(byName.reversed())
+        AppSort.SIZE_ASC -> list.sortedWith(compareBy<AppRef> { it.size }.then(byName))
+        AppSort.SIZE_DESC -> list.sortedWith(compareByDescending<AppRef> { it.size }.then(byName))
+        AppSort.INSTALLED -> list.sortedWith(compareByDescending<AppRef> { it.installed }.then(byName))
+        AppSort.UPDATED -> list.sortedWith(compareByDescending<AppRef> { it.updated }.then(byName))
+        else -> list.sortedWith(byName)
+    }
+    return Load.Done(sorted)
 }

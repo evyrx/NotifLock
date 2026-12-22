@@ -5,7 +5,7 @@ public final class Protocol {
     private Protocol() {}
 
     /** Version of the hook; the app warns when the loaded hook differs from its own. */
-    public static final int HOOK_VERSION = 2;
+    public static final int HOOK_VERSION = 3;
 
     /** Signature permission that guards the command receiver. */
     public static final String PERMISSION = "dev.evyrx.NotifLock.permission.COMMAND";
@@ -35,8 +35,13 @@ public final class Protocol {
     /** True when the notification hook is installed. */
     public static final String REPLY_HOOK_OK = "hook_ok";
     public static final String REPLY_LOG = "log";
-    /** Installed apps as "package\nlabel", read by system_server so app hiders cannot affect it. */
+    /**
+     * Installed apps as "package\nsystem|installed|updated|size\nlabel", read by system_server so app
+     * hiders cannot affect it. System is 1 or 0, the times are milliseconds, the size is bytes.
+     */
     public static final String REPLY_APPS = "apps";
+    /** Users as "id|kind": kind 0 is a main user, 1 a work profile, 2 any other profile. */
+    public static final String REPLY_USERS = "users";
     /** Channels of one app as "id\nname". */
     public static final String REPLY_CHANNELS = "channels";
 

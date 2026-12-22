@@ -4,15 +4,16 @@ package dev.evyrx.NotifLock
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Process
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -53,9 +54,10 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,20 +75,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
+import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val SOURCE_URL = "https://github.com/evyrx/NotifLock"
 
-/** The app label for the user's own apps; the package name for anything this user cannot see. */
-private fun appLabel(context: Context, user: Int, packageName: String): String {
-    if (user != Process.myUid() / 100000) return packageName
-    val pm = context.packageManager
-    return try {
-        pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-    } catch (e: PackageManager.NameNotFoundException) {
-        packageName
-    }
-}
+/** Easing of the page slide: quick start, long soft landing. */
+private val emphasized = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
 
 @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
@@ -95,17 +90,20 @@ fun NotifLockApp(vm: AppViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pages by vm.pages.collectAsStateWithLifecycle()
-    val apps by vm.apps.collectAsStateWithLifecycle()
+    val shown by vm.shownApps.collectAsStateWithLifecycle()
+    val appCache by vm.appCache.collectAsStateWithLifecycle()
     val pickerUser by vm.pickerUser.collectAsStateWithLifecycle()
     val channelList by vm.channelList.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
 
     val snackbar = remember { SnackbarHostState() }
     val homeList = rememberLazyListState()
+    val pickerList = rememberLazyListState()
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showColor by rememberSaveable { mutableStateOf(false) }
-    var backProgress by remember { mutableFloatStateOf(0f) }
+    val back = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refresh() }
 
@@ -124,13 +122,15 @@ fun NotifLockApp(vm: AppViewModel) {
     }
 
     val top = pages.lastOrNull()
+    // The page shrinks while the gesture is held. When it is let go, the page change plays its own slide
+    // while the shrink eases back, so nothing snaps.
     PredictiveBackHandler(enabled = top != null) { progress ->
         try {
-            progress.collect { backProgress = it.progress }
+            progress.collect { back.snapTo(it.progress) }
             vm.pop()
-            backProgress = 0f
+            scope.launch { back.animateTo(0f, tween(300, easing = emphasized)) }
         } catch (e: CancellationException) {
-            backProgress = 0f
+            scope.launch { back.animateTo(0f, tween(200)) }
         }
     }
 
@@ -160,27 +160,28 @@ fun NotifLockApp(vm: AppViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val scale = 1f - 0.08f * backProgress
+                    val p = back.value
+                    val scale = 1f - 0.08f * p
                     scaleX = scale
                     scaleY = scale
-                    clip = backProgress > 0f
-                    shape = RoundedCornerShape((40f * backProgress).dp)
+                    clip = p > 0f
+                    shape = RoundedCornerShape((40f * p).dp)
                 },
             transitionSpec = {
-                val forward = (targetState?.depth ?: 0) >= (initialState?.depth ?: 0)
-                if (forward) {
-                    (slideInHorizontally(tween(320)) { it / 4 } + fadeIn(tween(240))) togetherWith
-                        (slideOutHorizontally(tween(320)) { -it / 8 } + fadeOut(tween(160)))
-                } else {
-                    (slideInHorizontally(tween(320)) { -it / 8 } + fadeIn(tween(240))) togetherWith
-                        (slideOutHorizontally(tween(320)) { it / 4 } + fadeOut(tween(160)))
-                }
+                // Fade through: the old page is gone before the new one shows, so they never overlap.
+                val dir = if ((targetState?.depth ?: 0) >= (initialState?.depth ?: 0)) 1 else -1
+                val enter = fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
+                    slideInHorizontally(tween(300, easing = emphasized)) { dir * it / 12 }
+                val exit = fadeOut(tween(90, easing = FastOutLinearInEasing)) +
+                    slideOutHorizontally(tween(300, easing = emphasized)) { -dir * it / 12 }
+                enter togetherWith exit
             },
             label = "page",
         ) { page ->
             when (page) {
                 null -> HomeScreen(
                     state = ui,
+                    appCache = appCache,
                     listState = homeList,
                     pending = pending,
                     onSettings = vm::openSettings,
@@ -204,18 +205,31 @@ fun NotifLockApp(vm: AppViewModel) {
                 )
                 Page.Picker -> PickerScreen(
                     users = ui.users,
-                    currentUser = vm.currentUser,
+                    kinds = ui.userKinds,
                     selectedUser = pickerUser,
-                    apps = apps,
+                    apps = shown,
+                    initialQuery = vm.query.value,
+                    sort = settings.sort,
+                    showSystem = settings.showSystem,
+                    listState = pickerList,
+                    scrollToTop = vm.scrollToTop,
                     onBack = vm::pop,
                     onUser = vm::selectUser,
-                    onPick = { app -> vm.openChannels(pickerUser, app.packageName) },
+                    onQuery = vm::setQuery,
+                    onSort = vm::setSort,
+                    onShowSystem = vm::setShowSystem,
+                    onPick = { app -> vm.openChannels(pickerUser, app.packageName, app.label) },
                     onRetry = vm::loadApps,
                 )
                 is Page.Channels -> ChannelsScreen(
                     user = page.user,
                     packageName = page.packageName,
-                    label = appLabel(context, page.user, page.packageName),
+                    label = page.label,
+                    subtitle = if (page.user == vm.currentUser) {
+                        page.packageName
+                    } else {
+                        page.packageName + " · " + profileName(page.user, ui.userKinds)
+                    },
                     channels = channelList,
                     protectedEntries = protectedEntries,
                     pending = pending,

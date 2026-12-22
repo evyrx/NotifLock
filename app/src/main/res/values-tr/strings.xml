@@ -16,36 +16,47 @@
     <string name="error_file">Dosya okunamadı ya da yazılamadı.</string>
 
     <!-- Ana ekran -->
-    <string name="home_subtitle">Seçtiğiniz bildirimler yerinde kalsın</string>
-    <string name="home_protect">Koru</string>
-    <string name="home_section_protected">Korunan kanallar</string>
-    <string name="home_empty_title">Henüz korunan yok</string>
-    <string name="home_empty_body">Koru\'ya dokunun, bir uygulama seçin ve bildirimleri yerinde kalacak kanalları açın.</string>
-    <string name="home_user">Kullanıcı %1$d</string>
+    <string name="home_protect">Sabitle</string>
+    <string name="home_section_protected">Sabitlenen kanallar</string>
+    <string name="home_empty_title">Henüz sabitlenen bildirim yok</string>
+    <string name="home_empty_body">Sabitle\'ye dokunun, bir uygulama seçin ve bildirimleri yerinde kalacak kanalları açın.</string>
     <string name="home_not_installed">Yüklü değil</string>
-    <string name="home_remove">%1$s korumasını kaldır</string>
-    <string name="home_removed">%1$s koruması kaldırıldı</string>
-    <string name="home_unavailable">Koruma şu an kullanılamıyor. Durum kartına bakın.</string>
+    <string name="home_remove">%1$s sabitlemesini kaldır</string>
+    <string name="home_removed">%1$s sabitlemesi kaldırıldı</string>
+    <string name="home_unavailable">Sabitleme şu an kullanılamıyor. Durum kartına bakın.</string>
 
     <!-- Modül durumu: başlık, neden, ne yapmalı -->
     <string name="status_checking_title">Modül denetleniyor…</string>
     <string name="status_checking_body">Modülün yanıt vermesi bekleniyor.</string>
-    <string name="status_active_title">Modül çalışıyor</string>
-    <string name="status_active_body">Koruma çalışıyor. Modül sürümü %1$d.</string>
+    <string name="status_active_title">Modül etkin</string>
+    <string name="status_active_body">Bildirim sabitleme çalışıyor.</string>
     <string name="status_no_response_title">Modül yanıt vermiyor</string>
     <string name="status_no_response_body">Modül çalışmıyor. NotifLock\'u LSPosed\'da Sistem Çerçevesi kapsamıyla etkinleştirin, sonra yeniden başlatın.</string>
     <string name="status_reboot_title">Yeniden başlatma gerekli</string>
     <string name="status_reboot_body">Yüklü modül %1$d sürümünde, ama bu uygulama %2$d sürümünü gerektiriyor. Yenisini yüklemek için telefonu yeniden başlatın.</string>
-    <string name="status_unavailable_title">Koruma kullanılamıyor</string>
-    <string name="status_unavailable_body">Modül çalışıyor ama bu Android sürümüne bağlanamıyor, bu yüzden koruma kapalı. Ayrıntılar nedenini gösterir.</string>
-    <string name="status_details">Ayrıntılar</string>
+    <string name="status_unavailable_title">Sabitleme kullanılamıyor</string>
+    <string name="status_unavailable_body">Modül çalışıyor ama bu Android sürümüne bağlanamıyor, bu yüzden sabitleme kapalı. Ayrıntılar nedenini gösterir.</string>
+    <string name="status_tap_hint">Ayrıntılar için dokunun</string>
 
     <!-- Uygulama seç -->
     <string name="picker_title">Uygulama seçin</string>
     <string name="picker_search">Uygulama ara</string>
     <string name="picker_empty">Eşleşen uygulama yok.</string>
     <string name="picker_error">Uygulamalar yüklenemedi.</string>
-    <string name="picker_this_user">Bu kullanıcı</string>
+    <string name="picker_filter">Sırala ve süz</string>
+    <string name="picker_sort_name_asc">Ad: A–Z</string>
+    <string name="picker_sort_name_desc">Ad: Z–A</string>
+    <string name="picker_sort_size_asc">Boyut: küçükten büyüğe</string>
+    <string name="picker_sort_size_desc">Boyut: büyükten küçüğe</string>
+    <string name="picker_sort_installed">Son yüklenen</string>
+    <string name="picker_sort_updated">Son güncellenen</string>
+    <string name="picker_system">Sistem uygulamalarını göster</string>
+    <string name="picker_system_summary">Varsayılan olarak kapalı</string>
+
+    <!-- Profiller -->
+    <string name="profile_main">Ana profil</string>
+    <string name="profile_work">İş profili</string>
+    <string name="profile_other">Profil %1$d</string>
 
     <!-- Bir uygulamanın kanalları -->
     <string name="channels_hint">Bildirimleri yerinde kalacak kanalları açın. Bunlar kaydırılarak, toplu temizlemeyle ya da dokunarak kapatılamaz. Uygulama yine de kendi bildirimini güncelleyebilir veya kaldırabilir.</string>
@@ -79,7 +90,7 @@
     <string name="settings_group_language">Dil</string>
     <string name="settings_language">Uygulama dili</string>
     <string name="language_system">Sistem varsayılanı</string>
-    <string name="settings_group_list">Korunanlar listesi</string>
+    <string name="settings_group_list">Sabitlenenler listesi</string>
     <string name="settings_export">Dışa aktar</string>
     <string name="settings_export_summary">Listeyi bir metin dosyasına kaydet</string>
     <string name="settings_import">İçe aktar</string>
