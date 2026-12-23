@@ -50,9 +50,11 @@ android {
 
     buildTypes {
         release {
-            // Shrinking is off: the framework finds the entry class by the name in
+            // R8 shrinks and obfuscates the release build. proguard-rules.pro keeps the names the
+            // framework and reflection need, among them the entry class listed in
             // META-INF/xposed/java_init.list.
-            minifyEnabled = false
+            minifyEnabled = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingConfigs.release.storeFile != null) {
                 signingConfig = signingConfigs.release
             }

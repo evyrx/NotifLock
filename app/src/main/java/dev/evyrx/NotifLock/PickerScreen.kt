@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.Flow
 
@@ -264,7 +265,12 @@ private fun SortButton(
                 }
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            offset = DpOffset(0.dp, 4.dp),
+            shape = RoundedCornerShape(20.dp),
+        ) {
             for ((value, label) in sortChoices) {
                 SortItem(label, selected = sort == value) {
                     onSort(value)
@@ -303,7 +309,7 @@ private fun SortItem(@StringRes label: Int, selected: Boolean, onClick: () -> Un
         },
         modifier = Modifier
             .padding(horizontal = 4.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(16.dp))
             .background(if (selected) cs.surfaceContainerHighest else Color.Transparent),
     )
 }
