@@ -259,7 +259,7 @@ fun NotifLockApp(vm: AppViewModel) {
                 kinds = ui.userKinds,
                 selectedUser = pickerUser,
                 apps = shown,
-                initialQuery = vm.query.value,
+                initialQuery = remember { vm.query.value },
                 sort = settings.sort,
                 showSystem = settings.showSystem,
                 listState = pickerList,

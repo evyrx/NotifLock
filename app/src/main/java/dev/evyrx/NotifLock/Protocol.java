@@ -5,7 +5,7 @@ public final class Protocol {
     private Protocol() {}
 
     /** Version of the hook; the app warns when the loaded hook differs from its own. */
-    public static final int HOOK_VERSION = 3;
+    public static final int HOOK_VERSION = 4;
 
     /** Signature permission that guards the command receiver. */
     public static final String PERMISSION = "dev.evyrx.NotifLock.permission.COMMAND";

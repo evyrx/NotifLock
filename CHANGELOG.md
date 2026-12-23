@@ -8,6 +8,14 @@
 - The status card shows a bell instead of the badge. It swings slowly while the module is active,
   stays quiet while checking and turns into a warning sign when something is wrong. It stays still
   if animations are turned off in Android.
+- Fixed: on Android 14 and 15, active notifications were posted again with the wrong flags (not
+  silent, and as if from a foreground service) when their channel was pinned or unpinned.
+- Fixed: channels of apps installed only in a work profile could not be read.
+- Fixed: a failure to read apps or channels now shows an error with Retry instead of an empty list.
+- Fixed: a pinned list that cannot be read is no longer overwritten, and a failed save is reported.
+- Fixed: the module keeps trying to register its command receiver instead of giving up after three
+  attempts.
+- Hook version 4. Reboot once after updating.
 
 ## 0.2.3
 

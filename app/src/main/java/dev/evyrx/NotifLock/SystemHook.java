@@ -11,6 +11,7 @@ import android.content.pm.PackageManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.service.notification.StatusBarNotification;
 import android.util.AtomicFile;
 
@@ -18,6 +19,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -74,7 +76,9 @@ final class SystemHook {
     private static final int MAX_LOG_LINES = 100;
     /** How many original flag sets are remembered, so unprotecting can restore them. */
     private static final int MAX_REMEMBERED = 200;
-    private static final int MAX_RECEIVER_ATTEMPTS = 3;
+    /** The first attempts to register the receiver run at once, later ones only this often. */
+    private static final int QUICK_RECEIVER_ATTEMPTS = 3;
+    private static final long RECEIVER_RETRY_MS = 10_000;
     private static final int RESULT_OK = 1;
     private static final int RESULT_ERROR = 2;
 
@@ -89,10 +93,13 @@ final class SystemHook {
     private static final Map<String, String> channelNameCache = new ConcurrentHashMap<>();
     private static volatile boolean receiverRegistered;
     private static int receiverAttempts;
+    private static volatile long nextReceiverAttempt;
 
     /** Immutable snapshot; the hook reads it without locking. Writers hold LOCK. */
     private static volatile Set<String> protectedEntries = Collections.emptySet();
     private static final Object LOCK = new Object();
+    /** True while the saved list exists but could not be read; it must not be overwritten then. Guarded by LOCK. */
+    private static boolean listUnreadable;
 
     /** True while this module re-posts a notification, so the hook keeps the remembered flags. */
     private static final ThreadLocal<Boolean> SELF_POST = new ThreadLocal<>();
@@ -159,7 +166,7 @@ final class SystemHook {
     // ------------------------------------------------------------------ the hook
 
     private static void onFixNotification(Object self, Object[] a) {
-        if (!receiverRegistered) registerReceiver(self);
+        if (!receiverRegistered && SystemClock.elapsedRealtime() >= nextReceiverAttempt) registerReceiver(self);
         Set<String> entries = protectedEntries;
         if (entries.isEmpty()) return;
         if (!(a[0] instanceof Notification) || !(a[1] instanceof String)) return;
@@ -202,12 +209,13 @@ final class SystemHook {
     // ------------------------------------------------------------------ command receiver
 
     private static synchronized void registerReceiver(Object service) {
-        if (receiverRegistered || receiverAttempts >= MAX_RECEIVER_ATTEMPTS) return;
+        if (receiverRegistered || SystemClock.elapsedRealtime() < nextReceiverAttempt) return;
         receiverAttempts++;
         nms = service;
+        HandlerThread thread = null;
         try {
             Context context = (Context) Reflect.call(service, "getContext");
-            HandlerThread thread = new HandlerThread("NotifLock");
+            thread = new HandlerThread("NotifLock");
             thread.start();
             IntentFilter filter = new IntentFilter();
             filter.addAction(Protocol.CMD_STATUS);
@@ -221,7 +229,14 @@ final class SystemHook {
             receiverRegistered = true;
             log("Command receiver registered");
         } catch (Throwable t) {
-            log("Could not register the command receiver (attempt " + receiverAttempts + "): " + t);
+            if (thread != null) thread.quitSafely();
+            if (receiverAttempts >= QUICK_RECEIVER_ATTEMPTS) {
+                nextReceiverAttempt = SystemClock.elapsedRealtime() + RECEIVER_RETRY_MS;
+            }
+            // Later attempts stay quiet so they do not push everything else out of the log.
+            if (receiverAttempts <= QUICK_RECEIVER_ATTEMPTS) {
+                log("Could not register the command receiver (attempt " + receiverAttempts + "): " + t);
+            }
         }
     }
 
@@ -282,7 +297,7 @@ final class SystemHook {
         return Protocol.parse(entry) == null ? null : entry;
     }
 
-    private static String importEntries(String[] add, String[] remove) {
+    private static String importEntries(String[] add, String[] remove) throws IOException {
         List<String> adds = new ArrayList<>(), removes = new ArrayList<>();
         int invalid = 0;
         if (add != null) {
@@ -348,10 +363,8 @@ final class SystemHook {
             try {
                 apps = (List<ApplicationInfo>) Reflect.call(pm, "getInstalledApplicationsAsUser", 0, user);
             } catch (Throwable t) {
-                if (user != 0) {
-                    log("Could not list the apps of user " + user + ": " + t);
-                    return new String[0];
-                }
+                // The caller reports the error, so the app shows it instead of an empty list.
+                if (user != 0) throw t;
                 apps = pm.getInstalledApplications(0);
             }
         }
@@ -418,14 +431,19 @@ final class SystemHook {
         }
     }
 
-    /** The notification channels of one app for one user, as "id\nname". */
+    /**
+     * The notification channels of one app for one user, as "id\nname". A failure throws, so the app can
+     * tell it from an app without channels; with quiet set the result is empty instead.
+     */
     private static String[] channelList(int user, String packageName, boolean quiet) {
         Object service = nms;
-        if (service == null || packageName == null) return new String[0];
         try {
+            if (service == null || packageName == null) throw new IllegalStateException("not ready");
             Context context = (Context) Reflect.call(service, "getContext");
-            int appId = context.getPackageManager().getApplicationInfo(packageName, 0).uid % PER_USER_RANGE;
-            int uid = user * PER_USER_RANGE + appId;
+            // Asked for this user: an app may be installed in a work profile only.
+            ApplicationInfo info = (ApplicationInfo) Reflect.call(
+                    context.getPackageManager(), "getApplicationInfoAsUser", packageName, 0, user);
+            int uid = user * PER_USER_RANGE + info.uid % PER_USER_RANGE;
             Object binder = Reflect.getField(service, "mService");
             Object slice = Reflect.call(binder, "getNotificationChannelsForPackage", packageName, uid, false);
             List<?> list = (List<?>) Reflect.call(slice, "getList");
@@ -438,17 +456,23 @@ final class SystemHook {
             }
             return result.toArray(new String[0]);
         } catch (Throwable t) {
-            if (!quiet) log("Could not read channels of " + packageName + ": " + t);
-            return new String[0];
+            if (quiet) return new String[0];
+            throw t;
         }
     }
 
     // ------------------------------------------------------------------ protected list
 
-    /** Applies changes, saves once and refreshes the active notifications. Returns {added, removed}. */
-    private static int[] apply(List<String> adds, List<String> removes) {
+    /**
+     * Applies changes, saves once and refreshes the active notifications. Returns {added, removed}.
+     * Throws and changes nothing when the list cannot be saved, or when the saved list cannot be read
+     * (saving would then erase it).
+     */
+    private static int[] apply(List<String> adds, List<String> removes) throws IOException {
         List<String> added = new ArrayList<>(), removed = new ArrayList<>();
         synchronized (LOCK) {
+            if (listUnreadable) loadProtected();
+            if (listUnreadable) throw new IOException("the saved protected list cannot be read");
             Set<String> next = new HashSet<>(protectedEntries);
             for (String e : removes) {
                 if (next.remove(e)) removed.add(e);
@@ -457,8 +481,8 @@ final class SystemHook {
                 if (next.add(e)) added.add(e);
             }
             if (added.isEmpty() && removed.isEmpty()) return new int[] {0, 0};
+            saveProtected(next);
             protectedEntries = Collections.unmodifiableSet(next);
-            saveProtected();
         }
         for (String e : removed) {
             channelNameCache.remove(e);
@@ -474,6 +498,7 @@ final class SystemHook {
 
     private static void loadProtected() {
         Set<String> set = new HashSet<>();
+        boolean failed = false;
         if (PROTECTED_FILE.exists()) {
             try (FileInputStream in = new AtomicFile(PROTECTED_FILE).openRead()) {
                 ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -491,27 +516,30 @@ final class SystemHook {
                 }
                 log("Protected list loaded: " + set.size() + " channel(s)");
             } catch (Throwable t) {
+                failed = true;
+                set.clear();
                 log("Could not read the protected list: " + t);
             }
         }
         synchronized (LOCK) {
+            listUnreadable = failed;
             protectedEntries = Collections.unmodifiableSet(set);
         }
     }
 
     /** Callers hold LOCK. */
-    private static void saveProtected() {
+    private static void saveProtected(Set<String> entries) throws IOException {
         AtomicFile file = new AtomicFile(PROTECTED_FILE);
         FileOutputStream out = null;
         try {
             out = file.startWrite();
             StringBuilder sb = new StringBuilder();
-            for (String e : new TreeSet<>(protectedEntries)) sb.append(e).append('\n');
+            for (String e : new TreeSet<>(entries)) sb.append(e).append('\n');
             out.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             file.finishWrite(out);
         } catch (Throwable t) {
             if (out != null) file.failWrite(out);
-            log("Could not write the protected list: " + t);
+            throw new IOException("could not write the protected list", t);
         }
     }
 
@@ -576,11 +604,12 @@ final class SystemHook {
             switch (enqueueShape) {
                 case 11: extra = new Object[] {true /* postSilently */,
                         false /* byForegroundService */, true /* isAppProvided */}; break;
-                case 10: extra = new Object[] {false /* byForegroundService */,
-                        true /* isAppProvided */}; break;
-                default: extra = new Object[] {true /* postSilently */}; break;
+                case 10: extra = new Object[] {true /* postSilently */,
+                        false /* byForegroundService */}; break;
+                default: extra = new Object[] {false /* byForegroundService */}; break;
             }
-            if (enqueueShape == 10) n.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
+            // Without postSilently, this flag keeps the update from making a sound.
+            if (enqueueShape == 9) n.flags |= Notification.FLAG_ONLY_ALERT_ONCE;
             Object[] args = new Object[base.length + extra.length];
             System.arraycopy(base, 0, args, 0, base.length);
             System.arraycopy(extra, 0, args, base.length, extra.length);
@@ -595,9 +624,11 @@ final class SystemHook {
     }
 
     /**
-     * Finds enqueueNotificationInternal. Its parameter list ends with 3 flags on current
-     * releases (postSilently, byForegroundService, isAppProvided), with 2 (byForegroundService,
-     * isAppProvided) or with 1 (postSilently) on older Android versions.
+     * Finds enqueueNotificationInternal. Its parameter list ends with 3 flags on Android 16
+     * (postSilently, byForegroundService, isAppProvided) and with 2 on Android 14 and 15
+     * (postSilently, byForegroundService). The overload with 1 flag (byForegroundService) is the
+     * last resort. Android 16 also has one ending in (byForegroundService, isAppProvided), so the
+     * longest list has to be tried first.
      */
     private static boolean prepareEnqueue(Class<?> nmsClass) {
         if (enqueueMethod != null) return true;
