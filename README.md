@@ -27,17 +27,6 @@ swipes, "Clear all" and taps that would close them. The owning app can still upd
 3. Reboot once; the hook loads when `system_server` starts.
 4. Open the app and check that the status card says "Module active".
 
-## Usage
-
-1. Tap **Pin** and pick an app. Chips switch between the main profile, a work profile and other
-   profiles; the button next to the search field sorts the list and shows or hides system apps.
-2. Switch on the notification channels that should stay in the shade.
-3. Unpin from the home screen with the close button; Undo is offered.
-
-Settings holds the theme, the language (English or Turkish, set in Android's per-app language
-screen), and export/import of the pinned list. The app needs `QUERY_ALL_PACKAGES` to list every
-installed app. Only this app can talk to the hook, through a signature permission.
-
 ## Troubleshooting
 
 | Status card | What to do |
