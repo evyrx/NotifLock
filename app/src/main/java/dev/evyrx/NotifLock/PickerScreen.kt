@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -199,6 +200,7 @@ fun PickerScreen(
                                 }
                                 SegmentRow(
                                     segmentShape(i, apps.value.size),
+                                    modifier = Modifier.animateItem().staggerIn(i, listState),
                                     onClick = {
                                         focus.clearFocus()
                                         onPick(app)
@@ -329,6 +331,7 @@ fun ChannelsScreen(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val channelsState = rememberLazyListState()
     Surface(modifier.fillMaxSize(), color = cs.background) {
         Column(Modifier.fillMaxSize()) {
             AppBar(label, subtitle, packageName, user, onBack)
@@ -345,6 +348,7 @@ fun ChannelsScreen(
                     } else {
                         LazyColumn(
                             Modifier.fillMaxSize(),
+                            state = channelsState,
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
@@ -366,6 +370,7 @@ fun ChannelsScreen(
                                 val checked = pending[entry] ?: protectedEntries.contains(entry)
                                 SegmentRow(
                                     segmentShape(i, channels.value.size),
+                                    modifier = Modifier.staggerIn(i, channelsState),
                                     onClick = if (pending.containsKey(entry)) null else ({ onToggle(c, !checked) }),
                                 ) {
                                     Column(Modifier.weight(1f).padding(end = 12.dp)) {

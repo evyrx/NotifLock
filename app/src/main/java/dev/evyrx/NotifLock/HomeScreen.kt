@@ -104,7 +104,7 @@ fun HomeScreen(
                     state.status,
                     onRetry,
                     onDetails,
-                    Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    Modifier.staggerIn(0, listState).padding(start = 16.dp, end = 16.dp, top = 12.dp),
                 )
             }
             if (groups.isEmpty()) {
@@ -113,9 +113,16 @@ fun HomeScreen(
                 }
             } else {
                 item(key = "section") { SectionTitle(stringResource(R.string.home_section_protected)) }
-                for (g in groups) {
+                groups.forEachIndexed { index, g ->
                     item(key = "app:${g.user}:${g.packageName}") {
-                        AppGroupCard(g, state.userKinds, pending, onOpenApp, onRemove)
+                        AppGroupCard(
+                            g,
+                            state.userKinds,
+                            pending,
+                            onOpenApp,
+                            onRemove,
+                            Modifier.animateItem().staggerIn(1 + index, listState),
+                        )
                     }
                 }
             }
@@ -274,11 +281,12 @@ private fun AppGroupCard(
     pending: Map<String, Boolean>,
     onOpenApp: (Int, String, String) -> Unit,
     onRemove: (ProtectedChannel) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val count = 1 + g.channels.size
     Column(
-        Modifier
+        modifier
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),

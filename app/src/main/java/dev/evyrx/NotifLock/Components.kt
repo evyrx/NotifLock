@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -133,7 +134,15 @@ fun SegmentRow(
         )
     }
     if (onClick != null) {
-        Surface(onClick = onClick, modifier = rowModifier, shape = shape, color = color, content = inner)
+        val source = remember { MutableInteractionSource() }
+        Surface(
+            onClick = onClick,
+            modifier = rowModifier.pressScale(source),
+            shape = shape,
+            color = color,
+            interactionSource = source,
+            content = inner,
+        )
     } else {
         Surface(modifier = rowModifier, shape = shape, color = color, content = inner)
     }

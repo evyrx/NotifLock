@@ -6,20 +6,22 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -27,8 +29,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,6 +52,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -56,15 +61,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -75,13 +83,64 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
 private const val SOURCE_URL = "https://github.com/evyrx/NotifLock"
 
-/** Easing of the page slide: quick start, long soft landing. */
-private val emphasized = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+private const val LAYER_NONE = 0
+private const val LAYER_PICKER = 1
+private const val LAYER_SETTINGS = 2
+private const val LAYER_CHANNELS = 3
+
+private fun layerOf(page: Page?): Int = when (page) {
+    Page.Picker -> LAYER_PICKER
+    Page.Settings -> LAYER_SETTINGS
+    is Page.Channels -> LAYER_CHANNELS
+    null -> LAYER_NONE
+}
+
+/**
+ * One page on top of the home screen, the way HFW does it: home stays composed underneath, the page is a
+ * full-screen layer that slides in from the right and slides out again. While the back gesture is held
+ * only this layer shrinks and follows the finger, and home shows through behind it.
+ */
+@Composable
+private fun PageLayer(
+    visible: Boolean,
+    backProgress: () -> Float,
+    backDir: () -> Float,
+    content: @Composable () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { it } + fadeIn(tween(200)),
+        exit = slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { it } + fadeOut(tween(200)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        Surface(
+            color = MaterialTheme.colorScheme.background,
+            modifier = Modifier
+                .fillMaxSize()
+                // Swallow touches so nothing reaches the page underneath.
+                .pointerInput(Unit) { detectTapGestures { } }
+                .graphicsLayer {
+                    val p = backProgress()
+                    val scale = 1f - 0.10f * p
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = backDir() * p * 28.dp.toPx()
+                    shape = RoundedCornerShape((28f * p).dp)
+                    clip = p > 0f
+                },
+            content = content,
+        )
+    }
+}
 
 @Suppress("UnusedMaterial3ScaffoldPaddingParameter")
 @Composable
@@ -122,27 +181,50 @@ fun NotifLockApp(vm: AppViewModel) {
     }
 
     val top = pages.lastOrNull()
-    // The page shrinks while the gesture is held. When it is let go, the page change plays its own slide
-    // while the shrink eases back, so nothing snaps.
+    // Back gesture: the top layer shrinks and slides with the finger. Letting go commits and the layer
+    // slides out from where it is; backing out springs it back.
+    var backLayer by remember { mutableIntStateOf(LAYER_NONE) }
+    var backDir by remember { mutableFloatStateOf(1f) }
+    var resetJob by remember { mutableStateOf<Job?>(null) }
     PredictiveBackHandler(enabled = top != null) { progress ->
         try {
-            progress.collect { back.snapTo(it.progress) }
+            var first = true
+            progress.collect { event ->
+                if (first) {
+                    // A new gesture: forget the reset of the last one and pick the layer under the finger.
+                    first = false
+                    resetJob?.cancel()
+                    backLayer = layerOf(top)
+                }
+                backDir = if (event.swipeEdge == BackEventCompat.EDGE_RIGHT) -1f else 1f
+                back.snapTo(event.progress)
+            }
             vm.pop()
-            scope.launch { back.animateTo(0f, tween(300, easing = emphasized)) }
+            resetJob = scope.launch {
+                delay(300)
+                back.snapTo(0f)
+                backLayer = LAYER_NONE
+            }
         } catch (e: CancellationException) {
-            scope.launch { back.animateTo(0f, tween(200)) }
+            withContext(NonCancellable) {
+                back.animateTo(0f, spring(stiffness = Spring.StiffnessMedium))
+                backLayer = LAYER_NONE
+            }
         }
     }
+    // The channels layer keeps its last page while it slides out.
+    val lastChannels = remember { arrayOfNulls<Page.Channels>(1) }
+    if (top is Page.Channels) lastChannels[0] = top
 
     val protectedEntries = remember(ui.channels) { ui.channels.map { it.entry }.toSet() }
     val cs = MaterialTheme.colorScheme
     val active = ui.status is ModuleStatus.Active
 
-    Scaffold(
-        containerColor = cs.background,
-        snackbarHost = { SnackbarHost(snackbar) },
-        floatingActionButton = {
-            if (top == null) {
+    val snackbarGap by animateDpAsState(if (top == null) 88.dp else 16.dp, label = "snackbar gap")
+    Box(Modifier.fillMaxSize().background(cs.background)) {
+        Scaffold(
+            containerColor = cs.background,
+            floatingActionButton = {
                 ExtendedFloatingActionButton(
                     onClick = vm::openPicker,
                     containerColor = if (active) cs.primaryContainer else cs.surfaceContainerHighest,
@@ -152,76 +234,72 @@ fun NotifLockApp(vm: AppViewModel) {
                     Spacer(Modifier.width(12.dp))
                     Text(stringResource(R.string.home_protect))
                 }
-            }
-        },
-    ) { _ ->
-        AnimatedContent(
-            targetState = top,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val p = back.value
-                    val scale = 1f - 0.08f * p
-                    scaleX = scale
-                    scaleY = scale
-                    clip = p > 0f
-                    shape = RoundedCornerShape((40f * p).dp)
-                },
-            transitionSpec = {
-                // Fade through: the old page is gone before the new one shows, so they never overlap.
-                val dir = if ((targetState?.depth ?: 0) >= (initialState?.depth ?: 0)) 1 else -1
-                val enter = fadeIn(tween(210, delayMillis = 90, easing = LinearOutSlowInEasing)) +
-                    slideInHorizontally(tween(300, easing = emphasized)) { dir * it / 12 }
-                val exit = fadeOut(tween(90, easing = FastOutLinearInEasing)) +
-                    slideOutHorizontally(tween(300, easing = emphasized)) { -dir * it / 12 }
-                enter togetherWith exit
             },
-            label = "page",
-        ) { page ->
-            when (page) {
-                null -> HomeScreen(
-                    state = ui,
-                    appCache = appCache,
-                    listState = homeList,
-                    pending = pending,
-                    onSettings = vm::openSettings,
-                    onRetry = { vm.refresh(showChecking = true) },
-                    onDetails = { showDiagnostics = true },
-                    onOpenApp = vm::openChannels,
-                    onRemove = vm::remove,
-                )
-                Page.Settings -> SettingsScreen(
-                    settings = settings,
-                    onBack = vm::pop,
-                    onMode = vm::setMode,
-                    onPureBlack = vm::setPureBlack,
-                    onDynamic = vm::setDynamic,
-                    onPalette = vm::setPalette,
-                    onCustomColor = { showColor = true },
-                    onExport = { exportLauncher.launch("notiflock-protected.txt") },
-                    onImport = { importLauncher.launch(arrayOf("*/*")) },
-                    onDiagnostics = { showDiagnostics = true },
-                    onAbout = { showAbout = true },
-                )
-                Page.Picker -> PickerScreen(
-                    users = ui.users,
-                    kinds = ui.userKinds,
-                    selectedUser = pickerUser,
-                    apps = shown,
-                    initialQuery = vm.query.value,
-                    sort = settings.sort,
-                    showSystem = settings.showSystem,
-                    listState = pickerList,
-                    scrollToTop = vm.scrollToTop,
-                    onBack = vm::pop,
-                    onUser = vm::selectUser,
-                    onQuery = vm::setQuery,
-                    onSort = vm::setSort,
-                    onShowSystem = vm::setShowSystem,
-                    onPick = { app -> vm.openChannels(pickerUser, app.packageName, app.label) },
-                    onRetry = vm::loadApps,
-                )
-                is Page.Channels -> ChannelsScreen(
+        ) { _ ->
+            HomeScreen(
+                state = ui,
+                appCache = appCache,
+                listState = homeList,
+                pending = pending,
+                onSettings = vm::openSettings,
+                onRetry = { vm.refresh(showChecking = true) },
+                onDetails = { showDiagnostics = true },
+                onOpenApp = vm::openChannels,
+                onRemove = vm::remove,
+            )
+        }
+
+        PageLayer(
+            visible = pages.contains(Page.Picker),
+            backProgress = { if (backLayer == LAYER_PICKER) back.value else 0f },
+            backDir = { backDir },
+        ) {
+            PickerScreen(
+                users = ui.users,
+                kinds = ui.userKinds,
+                selectedUser = pickerUser,
+                apps = shown,
+                initialQuery = vm.query.value,
+                sort = settings.sort,
+                showSystem = settings.showSystem,
+                listState = pickerList,
+                scrollToTop = vm.scrollToTop,
+                onBack = vm::pop,
+                onUser = vm::selectUser,
+                onQuery = vm::setQuery,
+                onSort = vm::setSort,
+                onShowSystem = vm::setShowSystem,
+                onPick = { app -> vm.openChannels(pickerUser, app.packageName, app.label) },
+                onRetry = vm::loadApps,
+            )
+        }
+        PageLayer(
+            visible = pages.contains(Page.Settings),
+            backProgress = { if (backLayer == LAYER_SETTINGS) back.value else 0f },
+            backDir = { backDir },
+        ) {
+            SettingsScreen(
+                settings = settings,
+                onBack = vm::pop,
+                onMode = vm::setMode,
+                onPureBlack = vm::setPureBlack,
+                onDynamic = vm::setDynamic,
+                onPalette = vm::setPalette,
+                onCustomColor = { showColor = true },
+                onExport = { exportLauncher.launch("notiflock-protected.txt") },
+                onImport = { importLauncher.launch(arrayOf("*/*")) },
+                onDiagnostics = { showDiagnostics = true },
+                onAbout = { showAbout = true },
+            )
+        }
+        PageLayer(
+            visible = top is Page.Channels,
+            backProgress = { if (backLayer == LAYER_CHANNELS) back.value else 0f },
+            backDir = { backDir },
+        ) {
+            val page = lastChannels[0]
+            if (page != null) {
+                ChannelsScreen(
                     user = page.user,
                     packageName = page.packageName,
                     label = page.label,
@@ -239,6 +317,15 @@ fun NotifLockApp(vm: AppViewModel) {
                 )
             }
         }
+
+        // Above the pages, so messages from a page show; clear of the button while home is on screen.
+        SnackbarHost(
+            hostState = snackbar,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(start = 16.dp, end = 16.dp, bottom = snackbarGap),
+        )
     }
 
     if (showDiagnostics) {
