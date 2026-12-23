@@ -20,7 +20,7 @@ import kotlinx.coroutines.delay
 
 /** False when the person has turned animations off in Android's settings. */
 @Composable
-private fun animationsOn(): Boolean = remember { ValueAnimator.areAnimatorsEnabled() }
+fun animationsOn(): Boolean = remember { ValueAnimator.areAnimatorsEnabled() }
 
 /**
  * Entry effect for list rows: when a list opens (and is not being scrolled) the first rows slide up one

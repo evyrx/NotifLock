@@ -218,7 +218,7 @@ private fun StatusCard(
         contentColor = content,
     ) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusBadge(badge, content.copy(alpha = 0.18f), size = 40.dp)
+            StatusBell(badge, content, size = 40.dp)
             Column(Modifier.weight(1f).padding(start = 14.dp)) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(

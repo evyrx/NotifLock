@@ -42,12 +42,12 @@ import androidx.compose.material.icons.materialPath
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -57,21 +57,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Matrix
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -82,13 +77,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.RoundedPolygon
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -274,51 +266,40 @@ fun ChoiceSegments(options: List<String>, selected: Int, onSelect: (Int) -> Unit
     }
 }
 
-// ---------------------------------------------------------------------- status badge
+// ---------------------------------------------------------------------- status icon
 
-private fun polygonFor(state: Boolean?): RoundedPolygon = when (state) {
-    true -> MaterialShapes.Cookie9Sided
-    false -> MaterialShapes.Burst
-    null -> MaterialShapes.Sunny
-}.normalized()
-
-private class MorphShape(private val morph: Morph, private val progress: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = Path()
-        var first = true
-        for (c in morph.asCubics(progress)) {
-            if (first) {
-                path.moveTo(c.anchor0X, c.anchor0Y)
-                first = false
-            }
-            path.cubicTo(c.control0X, c.control0Y, c.control1X, c.control1Y, c.anchor1X, c.anchor1Y)
-        }
-        path.close()
-        val matrix = Matrix()
-        matrix.scale(size.width, size.height)
-        path.transform(matrix)
-        return Outline.Generic(path)
-    }
-}
-
-/** Badge built from the Material Expressive shapes. It morphs when the state changes: checking, working, failing. */
+/**
+ * The icon of the status card: a bell. While the module works the bell swings left and right a few
+ * times, slowly, then rests, then rings again. Checking shows a quiet bell, a problem a warning sign.
+ */
 @Composable
-fun StatusBadge(state: Boolean?, color: Color, modifier: Modifier = Modifier, size: Dp = 48.dp) {
-    var shown by remember { mutableStateOf(state) }
-    var morph by remember { mutableStateOf(Morph(polygonFor(state), polygonFor(state))) }
-    val progress = remember { Animatable(1f) }
-    LaunchedEffect(state) {
-        if (state != shown) {
-            morph = Morph(polygonFor(shown), polygonFor(state))
-            progress.snapTo(0f)
-            progress.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
-            shown = state
+fun StatusBell(state: Boolean?, tint: Color, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    val swing = remember { Animatable(0f) }
+    val ringing = state == true && animationsOn()
+    LaunchedEffect(ringing) {
+        if (ringing) {
+            delay(400)
+            while (true) {
+                for (angle in floatArrayOf(-16f, 16f, -11f, 7f, -3f, 0f)) {
+                    swing.animateTo(angle, tween(420, easing = FastOutSlowInEasing))
+                }
+                delay(1800)
+            }
+        } else {
+            swing.animateTo(0f, tween(200))
         }
     }
-    Box(
+    Icon(
+        if (state == false) Icons.Rounded.Warning else Icons.Rounded.Notifications,
+        contentDescription = null,
+        tint = if (state == null) tint.copy(alpha = 0.6f) else tint,
         modifier = modifier
             .size(size)
-            .background(color, MorphShape(morph, progress.value)),
+            .graphicsLayer {
+                rotationZ = swing.value
+                // The bell hangs from its top, so it turns around a point near the top edge.
+                transformOrigin = TransformOrigin(0.5f, 0.12f)
+            },
     )
 }
 
