@@ -5,10 +5,14 @@ public final class Protocol {
     private Protocol() {}
 
     /** Version of the hook; the app warns when the loaded hook differs from its own. */
-    public static final int HOOK_VERSION = 5;
+    public static final int HOOK_VERSION = 6;
 
     /** Upper bound of the protected list, so that replies and imports fit in one Binder transaction. */
     public static final int MAX_ENTRIES = 1000;
+    /** Upper bound of all entries together, because channel ids can be long. */
+    public static final int MAX_LIST_CHARS = 60_000;
+    /** Longer channel names are cut before they go into a reply. */
+    public static final int MAX_NAME_CHARS = 100;
 
     /** Signature permission that guards the command receiver. */
     public static final String PERMISSION = "dev.evyrx.NotifLock.permission.COMMAND";

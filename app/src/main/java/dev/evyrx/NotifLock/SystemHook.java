@@ -338,13 +338,17 @@ final class SystemHook {
     private static String[] namesFor(String[] entries) {
         Set<String> read = new HashSet<>();
         String[] names = new String[entries.length];
+        // Budget for all names together, so the whole reply stays well inside the Binder buffer.
+        int left = 40_000;
         for (int i = 0; i < entries.length; i++) {
             String[] p = Protocol.parse(entries[i]);
             if (p != null && read.add(p[0] + "|" + p[1])) {
                 channelList(Integer.parseInt(p[0]), p[1], true);
             }
             String name = channelNameCache.get(entries[i]);
-            names[i] = name == null ? "" : name;
+            // Without a name the app shows the channel id.
+            names[i] = name == null || name.length() > left ? "" : name;
+            left -= names[i].length();
         }
         return names;
     }
@@ -449,15 +453,20 @@ final class SystemHook {
             List<String> result = new ArrayList<>();
             for (Object o : list) {
                 android.app.NotificationChannel channel = (android.app.NotificationChannel) o;
-                result.add(channel.getId() + "\n" + channel.getName());
+                String name = clip(String.valueOf(channel.getName()));
+                result.add(channel.getId() + "\n" + name);
                 String entry = Protocol.entry(user, packageName, channel.getId());
-                if (protectedEntries.contains(entry)) channelNameCache.put(entry, String.valueOf(channel.getName()));
+                if (protectedEntries.contains(entry)) channelNameCache.put(entry, name);
             }
             return result.toArray(new String[0]);
         } catch (Throwable t) {
             if (quiet) return new String[0];
             throw t;
         }
+    }
+
+    private static String clip(String name) {
+        return name.length() > Protocol.MAX_NAME_CHARS ? name.substring(0, Protocol.MAX_NAME_CHARS) : name;
     }
 
     // ------------------------------------------------------------------ protected list
@@ -480,7 +489,7 @@ final class SystemHook {
                 if (next.add(e)) added.add(e);
             }
             if (added.isEmpty() && removed.isEmpty()) return new int[] {0, 0};
-            if (!added.isEmpty() && next.size() > Protocol.MAX_ENTRIES) {
+            if (!added.isEmpty() && isTooLarge(next)) {
                 throw new IOException("the protected list is full");
             }
             saveProtected(next);
@@ -496,6 +505,13 @@ final class SystemHook {
             refresh(e, true);
         }
         return new int[] {added.size(), removed.size()};
+    }
+
+    private static boolean isTooLarge(Set<String> entries) {
+        if (entries.size() > Protocol.MAX_ENTRIES) return true;
+        int chars = 0;
+        for (String e : entries) chars += e.length();
+        return chars > Protocol.MAX_LIST_CHARS;
     }
 
     private static void loadProtected() {

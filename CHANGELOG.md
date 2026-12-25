@@ -19,10 +19,10 @@
 - Fixed: a cancelled notification could be posted again when a channel was pinned or unpinned.
 - Fixed: notifications posted to all users could not be pinned.
 - Fixed: a double tap could open a page twice, and the custom color was lost on rotation.
-- Longer command timeout, a limit of 1000 pinned channels, and no package names or channel ids in
+- Longer command timeout, a size limit for the pinned list (up to 1000 channels), and no package names or channel ids in
   the log.
 - Commands are refused if the permission is no longer owned by NotifLock.
-- Hook version 5. Reboot once after updating.
+- Hook version 6. Reboot once after updating.
 
 ## 0.2.3
 

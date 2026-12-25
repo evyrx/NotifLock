@@ -221,24 +221,28 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ pages
 
-    /** A quick double tap must not open the same kind of page twice. */
-    private fun push(page: Page) = _pages.update {
-        if (it.lastOrNull()?.javaClass == page.javaClass) it else it + page
+    /** A quick second tap must not open the same kind of page again; returns false when it is ignored. */
+    private fun push(page: Page): Boolean {
+        if (_pages.value.lastOrNull()?.javaClass == page.javaClass) return false
+        _pages.update { it + page }
+        return true
     }
 
     fun pop() = _pages.update { it.dropLast(1) }
 
-    fun openSettings() = push(Page.Settings)
+    fun openSettings() {
+        push(Page.Settings)
+    }
 
     fun openPicker() {
         if (_ui.value.status !is ModuleStatus.Active) {
             say(R.string.home_unavailable)
             return
         }
+        if (!push(Page.Picker)) return
         _pickerUser.value = myUser
         _query.value = ""
         scrollChannel.trySend(Unit)
-        push(Page.Picker)
         loadApps()
     }
 
@@ -277,7 +281,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun openChannels(user: Int, packageName: String, label: String) {
-        push(Page.Channels(user, packageName, label))
+        if (!push(Page.Channels(user, packageName, label))) return
         loadChannels(user, packageName)
     }
 
@@ -344,7 +348,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             val lines = text.lines().filter { it.isNotEmpty() }
             val valid = lines.filter { Protocol.parse(it) != null }.distinct()
-            if (text.length > MAX_IMPORT_CHARS || valid.size > Protocol.MAX_ENTRIES) {
+            if (text.length > MAX_IMPORT_CHARS || valid.size > Protocol.MAX_ENTRIES ||
+                valid.sumOf { it.length } > Protocol.MAX_LIST_CHARS
+            ) {
                 say(R.string.error_file_too_large)
                 return@launch
             }
