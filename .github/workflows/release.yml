@@ -89,7 +89,7 @@ jobs:
             printf '%s\n' "$CUSTOM_NOTES" > notes.md
           elif [ "$GITHUB_EVENT_NAME" = "release" ]; then
             gh release view "$TAG" --json body -q .body | tr -d '\r' \
-              | sed '/^## APK signing certificate/,$d' > notes.md
+              | awk '/^## APK signing certificate/ {skip=1; next} /^## / {skip=0} !skip' > notes.md
           fi
           if ! grep -q '[^[:space:]]' notes.md; then
             # Newest published version below this one; empty for the first release.
@@ -99,7 +99,7 @@ jobs:
               | sort -Vu | awk -v v="$VERSION" '$0 == v {print prev; exit} {prev=$0}')
             awk -v s="## $VERSION" -v p="$previous" '
               $0 == s {take=1; next}
-              take && /^## / && (p == "" || $0 == "## " p) {exit}
+              take && p != "" && $0 == "## " p {exit}
               take' CHANGELOG.md > notes.md
           fi
           if ! grep -q '[^[:space:]]' notes.md; then
