@@ -29,14 +29,14 @@ class HookClient(context: Context) {
                                 if (reply != null) HookResult.Ok(HookReply(reply), resultData)
                                 else HookResult.NoAnswer
                             }
-                            CODE_ERROR -> HookResult.HookError(resultData ?: "")
+                            CODE_ERROR -> HookResult.HookError
                             else -> HookResult.NoAnswer
                         }
                         if (cont.isActive) cont.resume(answer)
                     }
                 }
                 try {
-                    val intent = Intent(command).setPackage("android")
+                    val intent = Intent(command).setPackage("android").addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
                     if (extras != null) intent.putExtras(extras)
                     context.sendOrderedBroadcast(
                         intent, null, receiver, Handler(Looper.getMainLooper()), 0, null, null,
@@ -50,7 +50,7 @@ class HookClient(context: Context) {
     }
 
     private companion object {
-        const val TIMEOUT_MS = 5_000L
+        const val TIMEOUT_MS = 10_000L
         const val CODE_OK = 1
         const val CODE_ERROR = 2
     }

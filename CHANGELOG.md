@@ -15,7 +15,14 @@
 - Fixed: a pinned list that cannot be read is no longer overwritten, and a failed save is reported.
 - Fixed: the module keeps trying to register its command receiver instead of giving up after three
   attempts.
-- Hook version 4. Reboot once after updating.
+- Fixed: export could overwrite a backup with an empty list after the app was restarted.
+- Fixed: a cancelled notification could be posted again when a channel was pinned or unpinned.
+- Fixed: notifications posted to all users could not be pinned.
+- Fixed: a double tap could open a page twice, and the custom color was lost on rotation.
+- Longer command timeout, a limit of 1000 pinned channels, and no package names or channel ids in
+  the log.
+- Commands are refused if the permission is no longer owned by NotifLock.
+- Hook version 5. Reboot once after updating.
 
 ## 0.2.3
 

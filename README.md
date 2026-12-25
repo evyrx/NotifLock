@@ -41,6 +41,7 @@ When reporting a bug, include the text from Details (also under Settings > Detai
 
 ## Limitations
 
+- NotifLock works only in the main profile (it can still pin channels of work and other profiles).
 - The hook depends on `NotificationManagerService.fixNotification`; a ROM that changes it may
   not work.
 - If an app sets its own ongoing or no-clear flags, removing protection restores them only on a

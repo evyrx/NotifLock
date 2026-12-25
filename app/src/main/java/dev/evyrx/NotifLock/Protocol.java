@@ -5,7 +5,10 @@ public final class Protocol {
     private Protocol() {}
 
     /** Version of the hook; the app warns when the loaded hook differs from its own. */
-    public static final int HOOK_VERSION = 4;
+    public static final int HOOK_VERSION = 5;
+
+    /** Upper bound of the protected list, so that replies and imports fit in one Binder transaction. */
+    public static final int MAX_ENTRIES = 1000;
 
     /** Signature permission that guards the command receiver. */
     public static final String PERMISSION = "dev.evyrx.NotifLock.permission.COMMAND";
@@ -22,9 +25,8 @@ public final class Protocol {
     public static final String EXTRA_USER = "user";
     public static final String EXTRA_PACKAGE = "package";
     public static final String EXTRA_CHANNEL = "channel";
-    /** Entries to add and to remove on import (String[]). */
+    /** Entries to add on import (String[]). */
     public static final String EXTRA_ADD = "add";
-    public static final String EXTRA_REMOVE = "remove";
 
     // Reply extras. Every reply carries the version, hooks, protected entries and log.
     public static final String REPLY_VERSION = "version";
@@ -66,8 +68,8 @@ public final class Protocol {
         return p;
     }
 
-    /** Result data of CMD_IMPORT: "added,removed,invalid". */
-    public static String importResult(int added, int removed, int invalid) {
-        return added + "," + removed + "," + invalid;
+    /** Result data of CMD_IMPORT: "added,invalid". */
+    public static String importResult(int added, int invalid) {
+        return added + "," + invalid;
     }
 }

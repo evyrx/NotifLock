@@ -72,6 +72,7 @@ final class SystemHook {
 
     // Notification.FLAG_NO_DISMISS is hidden; its value has been 0x2000 since Android 14.
     private static final int FLAG_NO_DISMISS = 0x00002000;
+    private static final String APP_PACKAGE = "dev.evyrx.NotifLock";
     private static final int PER_USER_RANGE = 100000;
     private static final int MAX_LOG_LINES = 100;
     /** How many original flag sets are remembered, so unprotecting can restore them. */
@@ -190,6 +191,8 @@ final class SystemHook {
     private static int userOf(Object[] a) {
         if (userIndex >= 0 && a.length > userIndex && a[userIndex] instanceof Integer) {
             int v = (Integer) a[userIndex];
+            // -1 (all users) is matched against the main user, where its channels are listed.
+            if (v < 0) return 0;
             return v >= PER_USER_RANGE ? v / PER_USER_RANGE : v;
         }
         return 0;
@@ -246,6 +249,8 @@ final class SystemHook {
             String command = intent.getAction();
             if (command == null) return;
             try {
+                // After an uninstall, another app could define the permission name for itself.
+                if (!ownsPermission(context)) throw new SecurityException("permission not owned by NotifLock");
                 Bundle extra = new Bundle();
                 String data = null;
                 switch (command) {
@@ -261,8 +266,7 @@ final class SystemHook {
                         break;
                     }
                     case Protocol.CMD_IMPORT:
-                        data = importEntries(intent.getStringArrayExtra(Protocol.EXTRA_ADD),
-                                intent.getStringArrayExtra(Protocol.EXTRA_REMOVE));
+                        data = importEntries(intent.getStringArrayExtra(Protocol.EXTRA_ADD));
                         break;
                     case Protocol.CMD_APPS:
                         extra.putStringArray(Protocol.REPLY_APPS,
@@ -289,6 +293,11 @@ final class SystemHook {
         }
     }
 
+    private static boolean ownsPermission(Context context) throws PackageManager.NameNotFoundException {
+        return APP_PACKAGE.equals(
+                context.getPackageManager().getPermissionInfo(Protocol.PERMISSION, 0).packageName);
+    }
+
     private static String entryFrom(Intent intent) {
         String packageName = intent.getStringExtra(Protocol.EXTRA_PACKAGE);
         String channel = intent.getStringExtra(Protocol.EXTRA_CHANNEL);
@@ -297,22 +306,17 @@ final class SystemHook {
         return Protocol.parse(entry) == null ? null : entry;
     }
 
-    private static String importEntries(String[] add, String[] remove) throws IOException {
-        List<String> adds = new ArrayList<>(), removes = new ArrayList<>();
+    private static String importEntries(String[] add) throws IOException {
+        List<String> adds = new ArrayList<>();
         int invalid = 0;
         if (add != null) {
             for (String e : add) {
                 if (Protocol.parse(e) != null) adds.add(e); else invalid++;
             }
         }
-        if (remove != null) {
-            for (String e : remove) {
-                if (Protocol.parse(e) != null) removes.add(e); else invalid++;
-            }
-        }
-        int[] counts = apply(adds, removes);
-        log("Imported: " + counts[0] + " added, " + counts[1] + " removed, " + invalid + " invalid");
-        return Protocol.importResult(counts[0], counts[1], invalid);
+        int added = apply(adds, Collections.<String>emptyList())[0];
+        log("Imported: " + added + " added, " + invalid + " invalid");
+        return Protocol.importResult(added, invalid);
     }
 
     private static Bundle state() {
@@ -360,13 +364,8 @@ final class SystemHook {
             log("Could not list the packages of user " + user + ": " + t);
         }
         if (packages == null) {
-            try {
-                apps = (List<ApplicationInfo>) Reflect.call(pm, "getInstalledApplicationsAsUser", 0, user);
-            } catch (Throwable t) {
-                // The caller reports the error, so the app shows it instead of an empty list.
-                if (user != 0) throw t;
-                apps = pm.getInstalledApplications(0);
-            }
+            // A failure reaches the caller, so the app shows an error instead of an empty list.
+            apps = (List<ApplicationInfo>) Reflect.call(pm, "getInstalledApplicationsAsUser", 0, user);
         }
         int count = packages != null ? packages.size() : apps.size();
         List<String> result = new ArrayList<>(count);
@@ -481,16 +480,19 @@ final class SystemHook {
                 if (next.add(e)) added.add(e);
             }
             if (added.isEmpty() && removed.isEmpty()) return new int[] {0, 0};
+            if (!added.isEmpty() && next.size() > Protocol.MAX_ENTRIES) {
+                throw new IOException("the protected list is full");
+            }
             saveProtected(next);
             protectedEntries = Collections.unmodifiableSet(next);
         }
         for (String e : removed) {
             channelNameCache.remove(e);
-            log("Unprotected: " + e);
+            log("Unprotected a channel");
             refresh(e, false);
         }
         for (String e : added) {
-            log("Protected: " + e);
+            log("Protected a channel");
             refresh(e, true);
         }
         return new int[] {added.size(), removed.size()};
@@ -562,7 +564,7 @@ final class SystemHook {
                 List<?> active = (List<?>) Reflect.getField(service, "mNotificationList");
                 for (Object record : active) {
                     StatusBarNotification sbn = (StatusBarNotification) Reflect.call(record, "getSbn");
-                    if (sbn.getUserId() == user && p[1].equals(sbn.getPackageName())
+                    if (Math.max(sbn.getUserId(), 0) == user && p[1].equals(sbn.getPackageName())
                             && p[2].equals(sbn.getNotification().getChannelId())) {
                         targets.add(sbn.clone());
                     }
@@ -570,6 +572,8 @@ final class SystemHook {
             }
             int count = 0;
             for (StatusBarNotification sbn : targets) {
+                // The app may have cancelled or updated it since the list was copied.
+                if (!isStillActive(service, sbn)) continue;
                 Notification n = sbn.getNotification().clone();
                 if (!protectNow) {
                     Integer original;
@@ -588,10 +592,25 @@ final class SystemHook {
                 }
                 if (enqueue(service, sbn, n)) count++;
             }
-            if (count > 0) log("Posted " + count + " active notification(s) of " + p[1] + " again");
+            if (count > 0) log("Posted " + count + " active notification(s) again");
         } catch (Throwable t) {
-            log("Could not refresh active notifications: " + t);
+            log("Could not refresh active notifications: " + t.getClass().getName());
         }
+    }
+
+    /**
+     * Checked right before posting again. The lock is not held while posting, because posting takes
+     * other system locks; a cancel arriving between the two can still slip through.
+     */
+    private static boolean isStillActive(Object service, StatusBarNotification copy) {
+        synchronized (Reflect.getField(service, "mNotificationLock")) {
+            List<?> active = (List<?>) Reflect.getField(service, "mNotificationList");
+            for (Object record : active) {
+                StatusBarNotification sbn = (StatusBarNotification) Reflect.call(record, "getSbn");
+                if (sbn.getKey().equals(copy.getKey())) return sbn.getPostTime() == copy.getPostTime();
+            }
+        }
+        return false;
     }
 
     private static boolean enqueue(Object service, StatusBarNotification sbn, Notification n) {
@@ -616,7 +635,8 @@ final class SystemHook {
             enqueueMethod.invoke(service, args);
             return true;
         } catch (Throwable t) {
-            log("Could not post " + sbn.getPackageName() + " again: " + t);
+            Throwable cause = t.getCause() != null ? t.getCause() : t;
+            log("Could not post a notification again: " + cause.getClass().getName());
             return false;
         } finally {
             SELF_POST.set(false);

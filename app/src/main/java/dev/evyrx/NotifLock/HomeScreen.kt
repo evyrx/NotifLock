@@ -4,7 +4,6 @@ package dev.evyrx.NotifLock
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Process
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -61,7 +60,7 @@ private fun buildGroups(
     cache: Map<Int, List<AppRef>>,
 ): List<AppGroup> {
     val pm = context.packageManager
-    val me = Process.myUid() / 100000
+    val me = currentUserId()
     return channels
         .groupBy { it.user to it.packageName }
         .map { (key, list) ->
@@ -189,7 +188,9 @@ private fun StatusCard(
         }
         ModuleStatus.NoResponse -> {
             title = stringResource(R.string.status_no_response_title)
-            body = stringResource(R.string.status_no_response_body)
+            body = stringResource(
+                if (currentUserId() == 0) R.string.status_no_response_body else R.string.status_main_user_only_body,
+            )
             badge = false
             container = cs.errorContainer
             content = cs.onErrorContainer
@@ -301,7 +302,7 @@ private fun AppGroupCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 val where = when {
-                    g.user != Process.myUid() / 100000 -> profileName(g.user, kinds) + " · " + g.packageName
+                    g.user != currentUserId() -> profileName(g.user, kinds) + " · " + g.packageName
                     !g.installedHere -> stringResource(R.string.home_not_installed)
                     else -> g.packageName
                 }

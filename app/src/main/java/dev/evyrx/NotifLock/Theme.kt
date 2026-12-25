@@ -2,7 +2,6 @@
 
 package dev.evyrx.NotifLock
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -25,7 +24,7 @@ fun NotifLockTheme(settings: UiSettings, content: @Composable () -> Unit) {
     val dark = isDarkTheme(settings)
     val context = LocalContext.current
     val base = when {
-        settings.dynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+        settings.dynamic ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         settings.palette == Palettes.CUSTOM -> Palettes.scheme(Palettes.fromColor(settings.customColor), dark)
         else -> Palettes.scheme(Palettes.list[settings.palette.coerceIn(0, Palettes.list.lastIndex)], dark)

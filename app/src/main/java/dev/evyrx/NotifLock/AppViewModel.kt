@@ -4,7 +4,6 @@ import android.app.Application
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Process
 import android.os.UserManager
 import androidx.annotation.StringRes
 import androidx.lifecycle.AndroidViewModel
@@ -52,7 +51,7 @@ class UiMessage(val text: String, val action: String? = null, val onAction: (() 
 class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     private val client = HookClient(app)
     private val prefs = Prefs(app)
-    private val myUser = Process.myUid() / PER_USER_RANGE
+    private val myUser = currentUserId()
 
     private val _ui = MutableStateFlow(UiState(users = loadUsers()))
     val ui: StateFlow<UiState> = _ui.asStateFlow()
@@ -167,7 +166,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
                 apply(r.reply)
                 r
             }
-            is HookResult.HookError -> {
+            HookResult.HookError -> {
                 say(R.string.error_command)
                 null
             }
@@ -222,7 +221,10 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     // ------------------------------------------------------------------ pages
 
-    private fun push(page: Page) = _pages.update { it + page }
+    /** A quick double tap must not open the same kind of page twice. */
+    private fun push(page: Page) = _pages.update {
+        if (it.lastOrNull()?.javaClass == page.javaClass) it else it + page
+    }
 
     fun pop() = _pages.update { it.dropLast(1) }
 
@@ -298,12 +300,11 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     // ------------------------------------------------------------------ export and import
 
     fun exportTo(uri: Uri) {
-        if (_ui.value.status == ModuleStatus.NoResponse) {
-            say(R.string.error_no_answer)
-            return
-        }
-        val entries = _ui.value.channels.map { it.entry }
         viewModelScope.launch {
+            // Asked again here: after a process restart the list on screen may still be empty, and
+            // writing it would wipe the chosen backup file.
+            val reply = (execute(Protocol.CMD_STATUS) ?: return@launch).reply
+            val entries = reply.channels.map { it.entry }
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
                     app.contentResolver.openOutputStream(uri, "wt")?.use { out ->
@@ -322,23 +323,37 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun importFrom(uri: Uri) {
         viewModelScope.launch {
-            val lines = withContext(Dispatchers.IO) {
+            // Reads at most one character past the limit, so a huge file cannot exhaust memory.
+            val text = withContext(Dispatchers.IO) {
                 runCatching {
-                    app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.useLines { seq ->
-                        seq.take(MAX_IMPORT_LINES).filter { it.isNotEmpty() }.toList()
+                    app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { reader ->
+                        val buffer = CharArray(MAX_IMPORT_CHARS + 1)
+                        var length = 0
+                        while (length < buffer.size) {
+                            val n = reader.read(buffer, length, buffer.size - length)
+                            if (n < 0) break
+                            length += n
+                        }
+                        String(buffer, 0, length)
                     }
                 }.getOrNull()
             }
-            if (lines == null) {
+            if (text == null) {
                 say(R.string.error_file)
                 return@launch
             }
-            val valid = lines.filter { Protocol.parse(it) != null }
+            val lines = text.lines().filter { it.isNotEmpty() }
+            val valid = lines.filter { Protocol.parse(it) != null }.distinct()
+            if (text.length > MAX_IMPORT_CHARS || valid.size > Protocol.MAX_ENTRIES) {
+                say(R.string.error_file_too_large)
+                return@launch
+            }
+            val invalid = lines.count { Protocol.parse(it) == null }
             val extras = Bundle().apply { putStringArray(Protocol.EXTRA_ADD, valid.toTypedArray()) }
             val r = execute(Protocol.CMD_IMPORT, extras) ?: return@launch
             val counts = r.data?.split(",")?.mapNotNull { it.toIntOrNull() }
-            if (counts != null && counts.size >= 3) {
-                say(app.getString(R.string.settings_import_done, counts[0], counts[2] + (lines.size - valid.size)))
+            if (counts != null && counts.size >= 2) {
+                say(app.getString(R.string.settings_import_done, counts[0], counts[1] + invalid))
             }
         }
     }
@@ -383,6 +398,9 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             sb.append("\nThe module did not answer.")
             return sb.toString()
         }
+        if (s.status == ModuleStatus.NoResponse) {
+            sb.append("\nThe module is not responding now; the data below is from its last answer.\n")
+        }
         sb.append("Module version ").append(loaded).append(" (app ").append(Protocol.HOOK_VERSION).append(")\n\n")
             .append(s.hooks).append("\n\nLog (newest first)\n")
         for (i in s.log.indices.reversed()) sb.append(s.log[i]).append('\n')
@@ -398,8 +416,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     val currentUser: Int get() = myUser
 
     private companion object {
-        const val PER_USER_RANGE = 100000
-        const val MAX_IMPORT_LINES = 20_000
+        const val MAX_IMPORT_CHARS = 100_000
     }
 }
 

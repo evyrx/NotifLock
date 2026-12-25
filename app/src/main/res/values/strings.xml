@@ -16,6 +16,9 @@
     <string name="error_no_answer">The module did not answer. Check the status card.</string>
     <string name="error_file">The file could not be read or written.</string>
 
+    <string name="error_file_too_large">The file is too large to import.</string>
+    <string name="status_main_user_only_body">NotifLock works only in the main profile.</string>
+
     <!-- Home -->
     <string name="home_protect">Pin</string>
     <string name="home_section_protected">Pinned channels</string>

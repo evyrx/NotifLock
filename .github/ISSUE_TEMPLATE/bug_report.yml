@@ -50,6 +50,6 @@ body:
     attributes:
       label: Relevant log lines (optional)
       description: >-
-        Paste only the relevant lines from Settings > Hooks and log. Remove package names,
+        Paste only the relevant lines from Settings > Details and log. Remove package names,
         channel IDs or anything else you do not want to share.
       render: text

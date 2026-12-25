@@ -1,6 +1,12 @@
 package dev.evyrx.NotifLock
 
 import android.os.Bundle
+import android.os.Process
+
+private const val PER_USER_RANGE = 100000
+
+/** The Android user this app runs as. */
+fun currentUserId(): Int = Process.myUid() / PER_USER_RANGE
 
 /**
  * An installed app as reported by the hook. [system] is true for apps that came with the phone and were
@@ -102,8 +108,8 @@ sealed interface HookResult {
     /** The hook answered. [data] is the result data of the command (import counts). */
     data class Ok(val reply: HookReply, val data: String?) : HookResult
 
-    /** The hook answered with an error. */
-    data class HookError(val message: String) : HookResult
+    /** The hook answered with an error; the reason is in its log. */
+    data object HookError : HookResult
 
     /** Nothing answered in time: the module is not loaded or system_server is busy. */
     data object NoAnswer : HookResult
@@ -125,21 +131,13 @@ sealed interface Load<out T> {
     data class Done<T>(val value: T) : Load<T>
 }
 
-/** Pages that open on top of the home screen. [depth] orders the transitions. */
+/** Pages that open on top of the home screen. */
 sealed interface Page {
-    val depth: Int
+    data object Picker : Page
 
-    data object Picker : Page {
-        override val depth = 1
-    }
+    data object Settings : Page
 
-    data object Settings : Page {
-        override val depth = 1
-    }
-
-    data class Channels(val user: Int, val packageName: String, val label: String) : Page {
-        override val depth = 2
-    }
+    data class Channels(val user: Int, val packageName: String, val label: String) : Page
 }
 
 /** Look and feel choices, kept in SharedPreferences. */

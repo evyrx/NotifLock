@@ -21,7 +21,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -72,7 +71,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -126,8 +124,6 @@ private fun PageLayer(
             color = MaterialTheme.colorScheme.background,
             modifier = Modifier
                 .fillMaxSize()
-                // Swallow touches so nothing reaches the page underneath.
-                .pointerInput(Unit) { detectTapGestures { } }
                 .graphicsLayer {
                     val p = backProgress()
                     val scale = 1f - 0.10f * p
@@ -405,8 +401,8 @@ fun NotifLockApp(vm: AppViewModel) {
 @Composable
 private fun ColorDialog(initial: Int, onDismiss: () -> Unit, onApply: (Int) -> Unit) {
     val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(initial, it) }
-    var hue by remember { mutableFloatStateOf(hsv[0]) }
-    var hex by remember { mutableStateOf(String.format(Locale.ROOT, "%06X", initial and 0xFFFFFF)) }
+    var hue by rememberSaveable { mutableFloatStateOf(hsv[0]) }
+    var hex by rememberSaveable { mutableStateOf(String.format(Locale.ROOT, "%06X", initial and 0xFFFFFF)) }
     val color = Color.hsl(hue.coerceIn(0f, 359f), 0.6f, 0.45f)
     val shown = parseHex(hex) ?: color.toArgb()
     AlertDialog(
@@ -436,7 +432,7 @@ private fun ColorDialog(initial: Int, onDismiss: () -> Unit, onApply: (Int) -> U
                 TextField(
                     value = hex,
                     onValueChange = { text ->
-                        hex = text.take(6).uppercase(Locale.ROOT)
+                        hex = text.trim().removePrefix("#").take(6).uppercase(Locale.ROOT)
                         parseHex(hex)?.let { argb ->
                             val out = FloatArray(3)
                             android.graphics.Color.colorToHSV(argb, out)

@@ -107,4 +107,6 @@
     <string name="about_version">Sürüm %1$s (modül sürümü %2$d)</string>
     <string name="about_source">Kaynak kodu</string>
     <string name="about_license">Lisans: GNU Genel Kamu Lisansı sürüm 3 (GPL-3.0). Bu program özgür yazılımdır: lisansın koşulları altında dağıtabilir ve değiştirebilirsiniz. Hiçbir garanti verilmez.</string>
+    <string name="error_file_too_large">Dosya içe aktarmak için çok büyük.</string>
+    <string name="status_main_user_only_body">NotifLock yalnızca ana profilde çalışır.</string>
 </resources>

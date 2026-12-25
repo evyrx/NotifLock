@@ -14,8 +14,6 @@ data class Palette(
     val hue: Float,
     /** 0 = fully neutral, 1 = fully colored */
     val sat: Float = 1f,
-    /** If given, the tertiary (accent) color uses this hue and is vivid */
-    val tertiaryHue: Float? = null
 )
 
 object Palettes {
@@ -72,17 +70,16 @@ object Palettes {
     }
 
     /** Sample color shown in the picker */
-    fun swatch(p: Palette): Color =
-        if (p.tertiaryHue != null) c(p.tertiaryHue, 0.85f, 0.50f) else c(p.hue, 0.65f * p.sat, 0.45f)
+    fun swatch(p: Palette): Color = c(p.hue, 0.65f * p.sat, 0.45f)
 
     fun scheme(p: Palette, dark: Boolean): ColorScheme {
         val h = p.hue
         val k = p.sat
         val h2 = h + 25f
-        val th = p.tertiaryHue ?: (h + 60f)
+        val th = h + 60f
         val sP = 0.62f * k
         val sS = 0.30f * k
-        val sT = if (p.tertiaryHue != null) 0.80f else 0.40f * k
+        val sT = 0.40f * k
         val n = 0.04f + 0.06f * k // slight tint of the neutral surfaces
         val lightSurfaceHigh = c(h, n + 0.03f, 0.92f)
         val primary = readableOnLight(h, sP, 0.38f, lightSurfaceHigh)

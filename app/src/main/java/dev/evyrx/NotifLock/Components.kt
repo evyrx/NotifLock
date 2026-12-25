@@ -7,7 +7,6 @@ import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.Drawable
-import android.os.Process
 import android.os.UserManager
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
@@ -173,7 +172,7 @@ private val iconCache = LruCache<String, ImageBitmap>(200)
 
 /** The icon of an app of this user, or the launcher icon of an app of a work or other profile; null if neither is available. */
 private fun loadIcon(context: Context, packageName: String, user: Int, px: Int): ImageBitmap? = runCatching {
-    if (user == Process.myUid() / 100000) {
+    if (user == currentUserId()) {
         context.packageManager.getApplicationIcon(packageName).toImageBitmap(px)
     } else {
         // UserHandle.of is not public; the handles of this user's profiles are, and their hash code is the user id.
