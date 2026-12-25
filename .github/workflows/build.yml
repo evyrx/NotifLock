@@ -4,23 +4,60 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   assemble:
     runs-on: ubuntu-latest
     steps:
       - name: Check out sources
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Set up Java 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 17
-      - name: Compile debug and release variants
+      - name: Materialize signing keystore
+        # The release key is only used on main, so code from other branches never sees it.
+        if: github.ref == 'refs/heads/main'
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > notiflock-release.jks
+          fi
+      - name: Compile debug and release (R8) variants
+        env:
+          NOTIFLOCK_SIGNING_PASSWORD: ${{ github.ref == 'refs/heads/main' && secrets.SIGNING_PASSWORD || '' }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug assembleRelease
-      - name: Store debug APK
-        uses: actions/upload-artifact@v7
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f notiflock-release.jks
+      - name: Collect both APKs
+        run: |
+          mkdir dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/NotifLock-debug.apk
+          release=app/build/outputs/apk/release
+          if [ -f "$release/app-release.apk" ]; then
+            cp "$release/app-release.apk" dist/NotifLock-release.apk
+          else
+            # No release key on this run: sign with the debug key so the APK still installs for testing.
+            build_tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+            "$build_tools/apksigner" sign \
+              --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+              --ks-key-alias androiddebugkey \
+              --out dist/NotifLock-release.apk "$release/app-release-unsigned.apk"
+          fi
+          ls -l dist
+      - name: Store APKs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: NotifLock-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          # One artifact: GitHub serves it as a single zip with both APKs inside.
+          name: NotifLock-apks
+          path: dist/*.apk
+          if-no-files-found: error

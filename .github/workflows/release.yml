@@ -2,7 +2,10 @@ name: Signed release
 
 # Run from Actions > Signed release. The workflow reads versionName from app/build.gradle,
 # creates tag v<versionName>, builds and verifies the signed APK, then publishes a GitHub release.
-# Ticking "prerelease" marks the release as a pre-release. Secrets required:
+# Ticking "prerelease" marks the release as a pre-release.
+# Notes come from CHANGELOG.md: every section since the previous release. To write them yourself:
+#   gh workflow run release.yml -F notes=@notes.md
+# A release published by hand with its own description keeps that description. Secrets required:
 # SIGNING_KEYSTORE_BASE64 and SIGNING_PASSWORD.
 
 on:
@@ -12,6 +15,10 @@ on:
         description: "Mark this release as a pre-release"
         type: boolean
         default: false
+      notes:
+        description: "Custom release notes (empty: taken from CHANGELOG.md)"
+        type: string
+        required: false
   release:
     types: [published]
 
@@ -23,9 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out sources
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - name: Set up Java 17
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 17
@@ -71,10 +80,29 @@ jobs:
         if: always()
         run: rm -f notiflock-release.jks
       - name: Assemble release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CUSTOM_NOTES: ${{ inputs.notes }}
         run: |
-          # Take the matching "## <version>" section from CHANGELOG.md.
-          awk -v s="## $VERSION" '$0 == s {take=1; next} /^## / {take=0} take' CHANGELOG.md > notes.md
-          if [ ! -s notes.md ]; then
+          : > notes.md
+          if [ -n "$CUSTOM_NOTES" ]; then
+            printf '%s\n' "$CUSTOM_NOTES" > notes.md
+          elif [ "$GITHUB_EVENT_NAME" = "release" ]; then
+            gh release view "$TAG" --json body -q .body | tr -d '\r' \
+              | sed '/^## APK signing certificate/,$d' > notes.md
+          fi
+          if ! grep -q '[^[:space:]]' notes.md; then
+            # Newest published version below this one; empty for the first release.
+            tags=$(gh release list --exclude-drafts --exclude-pre-releases --limit 100 \
+              --json tagName -q '.[].tagName')
+            previous=$(printf '%s\n%s\n' "$tags" "v$VERSION" | sed 's/^v//' | sed '/^$/d' \
+              | sort -Vu | awk -v v="$VERSION" '$0 == v {print prev; exit} {prev=$0}')
+            awk -v s="## $VERSION" -v p="$previous" '
+              $0 == s {take=1; next}
+              take && /^## / && (p == "" || $0 == "## " p) {exit}
+              take' CHANGELOG.md > notes.md
+          fi
+          if ! grep -q '[^[:space:]]' notes.md; then
             echo "CHANGELOG.md has no section for $VERSION"
             exit 1
           fi
