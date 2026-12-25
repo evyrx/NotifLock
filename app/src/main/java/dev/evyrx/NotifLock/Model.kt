@@ -128,8 +128,11 @@ sealed interface ModuleStatus {
 sealed interface Load<out T> {
     data object Loading : Load<Nothing>
     data object Failed : Load<Nothing>
-    /** [revision] changes when the list has to be shown from the top again. */
-    data class Done<T>(val value: T, val revision: Int = 0) : Load<T>
+    /**
+     * [revision] changes when the list has to be shown from the top again. [user] is the profile an
+     * app list was loaded for.
+     */
+    data class Done<T>(val value: T, val revision: Int = 0, val user: Int = 0) : Load<T>
 }
 
 /** Pages that open on top of the home screen. */

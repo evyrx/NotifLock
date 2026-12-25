@@ -268,7 +268,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         val user = _pickerUser.value
         val token = ++appsToken
         val cached = _appCache.value[user]
-        _apps.value = if (cached != null) Load.Done(cached) else Load.Loading
+        _apps.value = if (cached != null) Load.Done(cached, user = user) else Load.Loading
         viewModelScope.launch {
             val extras = Bundle().apply { putInt(Protocol.EXTRA_USER, user) }
             val r = client.send(Protocol.CMD_APPS, extras)
@@ -277,7 +277,7 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
             if (r is HookResult.Ok) apply(r.reply)
             if (list != null) {
                 _appCache.update { it + (user to list) }
-                _apps.value = Load.Done(list)
+                _apps.value = Load.Done(list, user = user)
             } else if (cached == null) {
                 _apps.value = Load.Failed
             }
@@ -444,5 +444,5 @@ private fun filterApps(apps: Load<List<AppRef>>, query: String, sort: Int, showS
         AppSort.UPDATED -> list.sortedWith(compareByDescending<AppRef> { it.updated }.then(byName))
         else -> list.sortedWith(byName)
     }
-    return Load.Done(sorted)
+    return apps.copy(value = sorted)
 }

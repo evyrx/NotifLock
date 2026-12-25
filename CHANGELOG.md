@@ -23,6 +23,8 @@
   the log.
 - Commands are refused if the permission is no longer owned by NotifLock.
 - Fixed: changing the sort or filter scrolled the app list after the app that was on top.
+- Fixed: a channel with the id "hint" crashed the channel list, and a quick tap right after changing
+  the profile could open the app in the wrong profile.
 - Builds from main get their own version code.
 - Hook version 6. Reboot once after updating.
 

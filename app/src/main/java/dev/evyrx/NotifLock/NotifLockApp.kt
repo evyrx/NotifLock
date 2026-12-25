@@ -265,7 +265,7 @@ fun NotifLockApp(vm: AppViewModel) {
                 onQuery = vm::setQuery,
                 onSort = vm::setSort,
                 onShowSystem = vm::setShowSystem,
-                onPick = { app -> vm.openChannels(pickerUser, app.packageName, app.label) },
+                onPick = { user, app -> vm.openChannels(user, app.packageName, app.label) },
                 onRetry = vm::loadApps,
             )
         }

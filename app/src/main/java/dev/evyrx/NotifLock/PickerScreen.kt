@@ -90,7 +90,7 @@ fun PickerScreen(
     onQuery: (String) -> Unit,
     onSort: (Int) -> Unit,
     onShowSystem: (Boolean) -> Unit,
-    onPick: (AppRef) -> Unit,
+    onPick: (user: Int, app: AppRef) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -208,10 +208,11 @@ fun PickerScreen(
                                     modifier = Modifier.animateItem().staggerIn(i, listState),
                                     onClick = {
                                         focus.clearFocus()
-                                        onPick(app)
+                                        onPick(apps.user, app)
                                     },
                                 ) {
-                                    AppIcon(app.packageName, selectedUser, 40.dp)
+                                    // The rows can still be those of the previous profile for a moment.
+                                    AppIcon(app.packageName, apps.user, 40.dp)
                                     Column(Modifier.weight(1f).padding(start = 16.dp)) {
                                         Text(
                                             app.label,
@@ -362,7 +363,8 @@ fun ChannelsScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            item(key = "hint") {
+                            // No key: a channel may have any id, so a text key here could collide.
+                            item {
                                 Text(
                                     stringResource(R.string.channels_hint),
                                     style = MaterialTheme.typography.bodyMedium,
