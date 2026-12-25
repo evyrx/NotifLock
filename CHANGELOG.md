@@ -22,6 +22,8 @@
 - Longer command timeout, a size limit for the pinned list (up to 1000 channels), and no package names or channel ids in
   the log.
 - Commands are refused if the permission is no longer owned by NotifLock.
+- Fixed: changing the sort or filter scrolled the app list after the app that was on top.
+- Builds from main get their own version code.
 - Hook version 6. Reboot once after updating.
 
 ## 0.2.3

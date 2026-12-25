@@ -101,6 +101,12 @@ fun PickerScreen(
     val cs = MaterialTheme.colorScheme
 
     LaunchedEffect(scrollToTop) { scrollToTop.collect { listState.scrollToItem(0) } }
+    val revision = (apps as? Load.Done)?.revision
+    val shownRevision = rememberSaveable { intArrayOf(revision ?: 0) }
+    if (revision != null && revision != shownRevision[0]) {
+        shownRevision[0] = revision
+        listState.requestScrollToItem(0)
+    }
 
     Surface(modifier.fillMaxSize(), color = cs.background) {
         Column(Modifier.fillMaxSize()) {

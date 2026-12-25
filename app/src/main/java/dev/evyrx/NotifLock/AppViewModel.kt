@@ -21,7 +21,6 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -72,12 +71,14 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
 
-    /** Tells the picker to jump to the top of its list. */
+    /** Tells the picker to jump to the top when it is opened. */
     private val scrollChannel = Channel<Unit>(Channel.CONFLATED)
     val scrollToTop = scrollChannel.receiveAsFlow()
 
-    /** Set when a search, sort or filter change is under way; the list goes to the top once the new one is ready. */
+    /** Set when a search, sort, filter or profile change is under way. */
     private var scrollPending = false
+    /** Grows with every list that must be shown from the top. */
+    private var listRevision = 0
 
     /** The picker's list after search, system filter and sorting, worked out off the main thread. */
     @OptIn(FlowPreview::class)
@@ -87,12 +88,15 @@ class AppViewModel(private val app: Application) : AndroidViewModel(app) {
         _settings.map { it.sort to it.showSystem }.distinctUntilChanged(),
     ) { apps, q, options -> filterApps(apps, q, options.first, options.second) }
         .flowOn(Dispatchers.Default)
-        .onEach {
-            // The list has changed after a search, sort or filter change: now it can go back to the top.
-            if (scrollPending && it is Load.Done) {
+        // The revision travels with the list, so the picker moves to the top in the same frame that
+        // shows the new order. Scrolling earlier would let the list follow the item that was on top.
+        .map {
+            if (it !is Load.Done) return@map it
+            if (scrollPending) {
                 scrollPending = false
-                scrollChannel.trySend(Unit)
+                listRevision++
             }
+            it.copy(revision = listRevision)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Load.Loading)
 

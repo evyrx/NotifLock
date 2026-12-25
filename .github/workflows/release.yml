@@ -26,7 +26,28 @@ permissions:
   contents: write
 
 jobs:
+  version:
+    # Only runs on main count. Other branches keep the number in app/build.gradle.
+    if: github.ref == 'refs/heads/main' || github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      code: ${{ steps.next.outputs.code }}
+    steps:
+      - name: Check out sources
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Reserve the next versionCode
+        id: next
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/next-version-code.sh
+
   publish:
+    needs: version
+    if: ${{ !cancelled() && needs.version.result != 'failure' }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out sources
@@ -66,6 +87,7 @@ jobs:
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > notiflock-release.jks
       - name: Compile and verify signed APK
         env:
+          NOTIFLOCK_VERSION_CODE: ${{ needs.version.outputs.code }}
           NOTIFLOCK_SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
         run: |
           chmod +x gradlew
