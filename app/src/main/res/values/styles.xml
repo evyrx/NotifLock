@@ -1,16 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The activity draws everything itself; these only pick light or dark system widgets
-         (dialog text cursors, selection handles) and remove the action bar. -->
+    <!-- Compose draws everything; this only removes the action bar and picks light or dark system widgets. -->
     <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowNoTitle">true</item>
-    </style>
-    <style name="AppThemeLight" parent="@android:style/Theme.DeviceDefault.Light">
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowNoTitle">true</item>
-    </style>
-    <style name="AppThemeDark" parent="@android:style/Theme.DeviceDefault">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
     </style>

@@ -1,45 +1,34 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
 }
 
 android {
     namespace = 'dev.evyrx.NotifLock'
-    compileSdk = 35
+    // The Compose 1.13 libraries need Android 37.1 APIs.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = 'dev.evyrx.NotifLock'
         // Android 14 (API 34) and later: the hook relies on FLAG_NO_DISMISS, which exists since then.
         minSdk = 34
         targetSdk = 34
-        // Collect every language that has a strings.xml under res/values-*.
-        // Folder naming follows Android conventions: "values-tr", "values-pt-rBR",
-        // "values-b+sr+Latn".  Convert each to a BCP-47 tag for the in-app picker.
-        def languages = ['en'] as Set
-        file('src/main/res').listFiles()?.each { dir ->
-            if (dir.isDirectory() && dir.name.startsWith('values-')
-                    && new File(dir, 'strings.xml').isFile()) {
-                def suffix = dir.name.replace('values-', '')
-                def tag = suffix
-                if (suffix.startsWith('b+')) {
-                    tag = suffix.drop(2).replace('+', '-')
-                } else if (suffix.contains('-r')) {
-                    tag = suffix.replaceFirst('-r', '-')
-                }
-                languages.add(tag)
-            }
-        }
-        def sorted = languages.sort(false)
-        buildConfigField 'String[]', 'LANGUAGES',
-                '{' + sorted.collect { "\"$it\"" }.join(', ') + '}'
-        versionCode = 1
-        versionName = '0.1.0'
+        // CI passes a new number for every run on main (.github/scripts/next-version-code.sh).
+        versionCode = (System.getenv('NOTIFLOCK_VERSION_CODE') ?: '5') as int
+        versionName = '0.2.4'
     }
 
     buildFeatures {
         buildConfig = true
+        compose = true
     }
 
-    // The per-app language list in Android's system settings is generated from the translations.
+    // The per-app language list in Android's system settings is generated from the translations
+    // (the app's language row opens that screen).
     androidResources {
         generateLocaleConfig = true
     }
@@ -62,9 +51,11 @@ android {
 
     buildTypes {
         release {
-            // Shrinking is off: the framework finds the entry class by the name in
+            // R8 shrinks and obfuscates the release build. proguard-rules.pro keeps the names the
+            // framework and reflection need, among them the entry class listed in
             // META-INF/xposed/java_init.list.
-            minifyEnabled = false
+            minifyEnabled = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (signingConfigs.release.storeFile != null) {
                 signingConfig = signingConfigs.release
             }
@@ -88,4 +79,15 @@ dependencies {
     // Compile time only; the framework (LSPosed, Vector) provides it on the phone, so it is not in
     // the APK. libxposed API: Maven Central, Apache 2.0.
     compileOnly 'io.github.libxposed:api:102.0.0'
+
+    // The app UI (Jetpack Compose, Material 3 Expressive). Versions match the HFW project.
+    implementation platform('androidx.compose:compose-bom:2026.12.00')
+    implementation 'androidx.activity:activity-compose:1.13.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.11.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.material3:material3:1.5.0'
+    implementation 'androidx.compose.material:material-icons-core'
+    implementation 'androidx.graphics:graphics-shapes:1.1.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0'
 }
